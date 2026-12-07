@@ -30,20 +30,47 @@ app.use(helmet({
 }));
 
 // CORS configuration
+const normalizeOrigin = (url) => url.trim().replace(/\/+$/, '').toLowerCase();
+
+// FRONTEND_URL plus its www / non-www twin, any extra origins listed in
+// CORS_ORIGINS (comma-separated), and local dev servers.
+const allowedOrigins = new Set(
+  [
+    process.env.FRONTEND_URL,
+    ...(process.env.CORS_ORIGINS || '').split(','),
+    'http://localhost:5173',
+    'http://localhost:3000',
+  ]
+    .filter((url) => url && url.trim())
+    .map(normalizeOrigin)
+    .flatMap((origin) => {
+      const twin = origin.includes('://www.')
+        ? origin.replace('://www.', '://')
+        : origin.replace('://', '://www.');
+      return origin.startsWith('http://localhost') ? [origin] : [origin, twin];
+    })
+);
+
+// Vercel production and preview deployments of the frontend project, e.g.
+// https://recyclemydeviceuk.vercel.app and
+// https://recyclemydeviceuk-<hash>-recyclemydeviceuk.vercel.app
+const vercelOriginPattern = /^https:\/\/recyclemydeviceuk(-[a-z0-9-]+-recyclemydeviceuk)?\.vercel\.app$/;
+
+const isAllowedOrigin = (origin) => {
+  const normalized = normalizeOrigin(origin);
+  return allowedOrigins.has(normalized) || vercelOriginPattern.test(normalized);
+};
+
 const corsOptions = {
   origin: function (origin, callback) {
-    const allowedOrigins = [
-      process.env.FRONTEND_URL,
-      'http://localhost:5173',
-      'http://localhost:3000',
-    ].filter(Boolean);
-
-    // Allow requests with no origin (mobile apps, Postman, etc.)
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error('Not allowed by CORS'));
+    // Allow requests with no origin (mobile apps, Postman, server-to-server)
+    if (!origin || isAllowedOrigin(origin)) {
+      return callback(null, true);
     }
+    // Don't throw: an error here turns every request from an unknown origin
+    // into a 500. Omitting the CORS headers is enough for the browser to block it.
+    logger.warn(`CORS blocked origin: ${origin}`);
+    return callback(null, false);
   },
   credentials: true,
   optionsSuccessStatus: 200,

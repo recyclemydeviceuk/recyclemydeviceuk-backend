@@ -91,7 +91,7 @@ const errorHandler = (err, req, res, next) => {
 // 404 Not Found handler
 const notFound = (req, res, next) => {
   const error = new Error(`Not Found - ${req.originalUrl}`);
-  res.status(HTTP_STATUS.NOT_FOUND);
+  error.statusCode = HTTP_STATUS.NOT_FOUND;
   next(error);
 };
 
