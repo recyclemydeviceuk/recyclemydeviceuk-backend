@@ -1,6 +1,6 @@
 // Recycler approval/management
 const { HTTP_STATUS, PAGINATION, RECYCLER_STATUS } = require('../../config/constants');
-const { sendEmail } = require('../../config/aws');
+const { sendEmail } = require('../../services/email/brevoService');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 

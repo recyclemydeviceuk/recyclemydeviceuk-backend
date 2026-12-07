@@ -25,7 +25,7 @@ RecycleMyDevice Backend provides a complete API solution for managing device rec
 - **Database**: MongoDB with Mongoose ODM
 - **Authentication**: JWT + Session-based auth
 - **File Storage**: AWS S3
-- **Email Service**: AWS SES
+- **Email Service**: Brevo
 - **Image Processing**: Sharp
 - **Logging**: Winston
 - **Security**: Helmet, express-mongo-sanitize, express-rate-limit
@@ -63,7 +63,8 @@ RecycleMyDevice Backend provides a complete API solution for managing device rec
 ### Prerequisites
 - Node.js (v14 or higher)
 - MongoDB (local or cloud instance)
-- AWS Account (for S3 and SES)
+- AWS Account (for S3)
+- Brevo account (for transactional email)
 
 ### Steps
 
@@ -118,9 +119,10 @@ AWS_ACCESS_KEY_ID=your_aws_access_key
 AWS_SECRET_ACCESS_KEY=your_aws_secret_key
 AWS_S3_BUCKET_NAME=your_s3_bucket_name
 
-# AWS SES (Email)
-AWS_SES_FROM_EMAIL=noreply@yourdomain.com
-AWS_SES_REGION=your_ses_region
+# Brevo (Email)
+BREVO_API_KEY=your_brevo_api_key
+FROM_EMAIL_Brevo=noreply@yourdomain.com
+FROM_NAME_Brevo=Recycle My Device
 
 # Admin Credentials (Initial Setup)
 ADMIN_EMAIL=admin@yourdomain.com
@@ -195,7 +197,7 @@ backend/
 │   ├── app.js               # Express app configuration
 │   ├── config/              # Configuration files
 │   │   ├── database.js      # MongoDB config
-│   │   ├── aws.js          # AWS S3/SES config
+│   │   ├── aws.js          # AWS S3 config
 │   │   └── cloudinary.js   # Cloudinary config (if used)
 │   ├── controllers/         # Request handlers
 │   │   ├── admin/          # Admin controllers

@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { HTTP_STATUS } = require('../../config/constants');
 const { generateToken } = require('../../config/jwt');
-const { sendEmail } = require('../../config/aws');
+const { sendEmail } = require('../../services/email/brevoService');
 
 // Get allowed admin emails from environment
 const getAllowedAdminEmails = () => {

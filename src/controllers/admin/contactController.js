@@ -1,6 +1,6 @@
 // Contact submissions
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
-const { sendEmail } = require('../../config/aws');
+const { sendEmail } = require('../../services/email/brevoService');
 
 // @desc    Get all contact submissions
 // @route   GET /api/admin/contacts

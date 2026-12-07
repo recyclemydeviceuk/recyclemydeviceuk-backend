@@ -135,7 +135,7 @@ const updateOrderStatus = async (req, res) => {
   try {
     const Order = require('../../models/Order');
     const Recycler = require('../../models/Recycler');
-    const { sendEmail } = require('../../config/aws');
+    const { sendEmail } = require('../../services/email/brevoService');
     const { status, notes } = req.body;
 
     if (!status) {

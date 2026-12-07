@@ -1,6 +1,6 @@
 // Public contact form (no authentication required)
 const { HTTP_STATUS } = require('../../config/constants');
-const { sendEmail } = require('../../config/aws');
+const { sendEmail } = require('../../services/email/brevoService');
 
 // @desc    Submit contact form
 // @route   POST /api/customer/contact

@@ -2,7 +2,7 @@
 const RecyclerApplication = require('../../models/RecyclerApplication');
 const Recycler = require('../../models/Recycler');
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
-const { sendEmail } = require('../../config/aws');
+const { sendEmail } = require('../../services/email/brevoService');
 
 // @desc    Get all recycler applications
 // @route   GET /api/admin/recycler-applications

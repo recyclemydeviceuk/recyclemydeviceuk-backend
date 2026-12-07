@@ -1,7 +1,7 @@
 // Guest order placement (no authentication required)
 // Customers fill checkout form and place orders anonymously
 const { HTTP_STATUS } = require('../../config/constants');
-const { sendEmail } = require('../../services/email/sesService');
+const { sendEmail } = require('../../services/email/brevoService');
 const { generateOrderNumber } = require('../../utils/generateOTP');
 const { generateInvoicePDF } = require('../../utils/pdfGenerator');
 

@@ -1,5 +1,5 @@
 // Email queue handler for background processing
-const sesService = require('./sesService');
+const emailService = require('./brevoService');
 const logger = require('../../utils/logger');
 
 // In-memory email queue (use Redis/Bull for production)
@@ -85,13 +85,13 @@ class EmailQueue {
         // Send email based on type
         let result;
         if (job.data.type === 'templated') {
-          result = await sesService.sendTemplatedEmail(
+          result = await emailService.sendTemplatedEmail(
             job.data.templateName,
             job.data.to,
             job.data.data
           );
         } else {
-          result = await sesService.sendEmail(job.data);
+          result = await emailService.sendEmail(job.data);
         }
 
         // Success - remove from queue
