@@ -192,6 +192,8 @@ const seedRecyclers = async () => {
         ...data,
         password: hashedPassword,
         approvedAt: new Date(),
+        emailVerified: true,
+        emailVerifiedAt: new Date(),
         lastLogin: new Date(),
         businessHours: {
           monday: { open: '09:00', close: '17:30' },

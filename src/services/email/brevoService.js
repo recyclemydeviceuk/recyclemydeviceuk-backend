@@ -13,6 +13,7 @@ const templates = {
   orderStatusUpdate: require('./templates/orderStatusUpdate'),
   paymentConfirmation: require('./templates/paymentConfirmation'),
   recyclerApproval: require('./templates/recyclerApproval'),
+  recyclerEmailVerification: require('./templates/recyclerEmailVerification'),
   recyclerRejection: require('./templates/recyclerRejection'),
 };
 
@@ -166,6 +167,9 @@ const sendRecyclerApproval = async (email, recyclerData) =>
 const sendRecyclerRejection = async (email, rejectionData) =>
   sendTemplatedEmail('recyclerRejection', email, rejectionData);
 
+const sendRecyclerEmailVerification = async (email, verificationData) =>
+  sendTemplatedEmail('recyclerEmailVerification', email, verificationData);
+
 /**
  * Send bulk emails (with rate limiting)
  * @param {Array} emails - Array of email objects
@@ -199,5 +203,6 @@ module.exports = {
   sendContactResponse,
   sendRecyclerApproval,
   sendRecyclerRejection,
+  sendRecyclerEmailVerification,
   sendBulkEmails,
 };

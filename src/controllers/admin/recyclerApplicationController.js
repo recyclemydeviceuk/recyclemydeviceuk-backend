@@ -130,6 +130,9 @@ const approveApplication = async (req, res) => {
       approvedAt: new Date(),
       approvedBy: req.user._id,
       approvalNotes: notes,
+      // Carry over signup verification; an unverified seller is asked for a code at first login
+      emailVerified: application.emailVerified === true,
+      emailVerifiedAt: application.emailVerifiedAt,
     });
 
     await recycler.save();

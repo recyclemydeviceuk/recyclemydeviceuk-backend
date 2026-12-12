@@ -14,6 +14,14 @@ const recyclerSchema = new mongoose.Schema({
     lowercase: true,
     trim: true,
   },
+  // Set once the recycler has confirmed this email with a 6-digit code (or was approved from a verified application).
+  emailVerified: {
+    type: Boolean,
+    default: false,
+  },
+  emailVerifiedAt: {
+    type: Date,
+  },
   password: {
     type: String,
   },

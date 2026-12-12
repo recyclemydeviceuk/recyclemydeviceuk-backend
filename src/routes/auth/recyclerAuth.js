@@ -13,10 +13,17 @@ const {
   getRecyclerStats,
 } = require('../../controllers/auth/recyclerAuthController');
 const { validateRecyclerSession, requireRecycler } = require('../../middlewares/sessionMiddleware');
+const {
+  verifyRecyclerEmail,
+  resendRecyclerVerification,
+} = require('../../controllers/auth/recyclerEmailVerificationController');
+const { verificationEmailLimiter, verificationAttemptLimiter } = require('../../middlewares/rateLimiter');
 
 // Public routes (no authentication required)
 router.post('/send-otp', sendRecyclerOTP);
 router.post('/verify-otp', verifyRecyclerOTP);
+router.post('/verify-email', verificationAttemptLimiter, verifyRecyclerEmail);
+router.post('/resend-verification', verificationEmailLimiter, resendRecyclerVerification);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
 

@@ -93,8 +93,36 @@ const reviewLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Recycler signup verification emails (applications and code resends)
+const verificationEmailLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 5, // 5 verification emails per windowMs
+  message: {
+    success: false,
+    message: 'Too many verification emails requested. Please try again in 15 minutes.',
+  },
+  skipFailedRequests: true, // only count requests that actually sent an email
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Recycler signup verification code attempts (only failed attempts count)
+const verificationAttemptLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 10, // 10 failed attempts per windowMs
+  message: {
+    success: false,
+    message: 'Too many verification attempts. Please try again in 15 minutes.',
+  },
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 module.exports = {
   generalLimiter,
+  verificationEmailLimiter,
+  verificationAttemptLimiter,
   authLimiter,
   otpLimiter,
   passwordResetLimiter,

@@ -13,7 +13,7 @@ const otpSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['admin_login', 'recycler_login', 'password_reset'],
+    enum: ['admin_login', 'recycler_login', 'password_reset', 'recycler_email_verification'],
     required: true,
   },
   expiresAt: {

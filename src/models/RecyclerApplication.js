@@ -27,6 +27,14 @@ const recyclerApplicationSchema = new mongoose.Schema({
     type: String,
     trim: true,
   },
+  // Set once the applicant enters the 6-digit code emailed to them at signup.
+  emailVerified: {
+    type: Boolean,
+    default: false,
+  },
+  emailVerifiedAt: {
+    type: Date,
+  },
   businessDescription: {
     type: String,
   },

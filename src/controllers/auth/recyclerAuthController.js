@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { HTTP_STATUS } = require('../../config/constants');
 const { generateToken } = require('../../config/jwt');
 const { sendEmail } = require('../../services/email/brevoService');
+const { rejectUnverifiedLogin } = require('../../services/recyclerEmailVerification');
 
 // Store password reset tokens (in production, use Redis)
 const resetTokenStore = new Map();
@@ -30,17 +31,25 @@ const sendRecyclerOTP = async (req, res) => {
     const recycler = await Recycler.findOne({ email: normalizedEmail });
 
     if (!recycler) {
+      // Not approved yet: point applicants at the step they are on
+      const RecyclerApplication = require('../../models/RecyclerApplication');
+      const application = await RecyclerApplication.findOne({ email: normalizedEmail, status: 'pending' }).sort({ createdAt: -1 });
+
+      if (application && !application.emailVerified) {
+        return rejectUnverifiedLogin(res, normalizedEmail, application.name);
+      }
+
+      if (application) {
+        return res.status(HTTP_STATUS.FORBIDDEN).json({
+          success: false,
+          code: 'PENDING_APPROVAL',
+          message: 'Your email is verified and your application is being reviewed. We will email you once it is approved.',
+        });
+      }
+
       return res.status(HTTP_STATUS.NOT_FOUND).json({
         success: false,
         message: 'No account found with this email',
-      });
-    }
-
-    // Check if approved
-    if (recycler.status !== 'approved') {
-      return res.status(HTTP_STATUS.FORBIDDEN).json({
-        success: false,
-        message: 'Your account is not approved yet. Please wait for admin approval.',
       });
     }
 
@@ -49,6 +58,19 @@ const sendRecyclerOTP = async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({
         success: false,
         message: 'Your account has been suspended. Please contact support.',
+      });
+    }
+
+    // Email must be verified with the 6-digit signup code before logging in
+    if (!recycler.emailVerified) {
+      return rejectUnverifiedLogin(res, normalizedEmail, recycler.name);
+    }
+
+    // Check if approved
+    if (recycler.status !== 'approved') {
+      return res.status(HTTP_STATUS.FORBIDDEN).json({
+        success: false,
+        message: 'Your account is not approved yet. Please wait for admin approval.',
       });
     }
 
@@ -165,6 +187,16 @@ const verifyRecyclerOTP = async (req, res) => {
       return res.status(HTTP_STATUS.FORBIDDEN).json({
         success: false,
         message: 'Your account is not approved yet',
+      });
+    }
+
+    // Email must be verified before a login code can be used
+    if (!recycler.emailVerified) {
+      return res.status(HTTP_STATUS.FORBIDDEN).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email before logging in.',
+        data: { email: normalizedEmail },
       });
     }
 
