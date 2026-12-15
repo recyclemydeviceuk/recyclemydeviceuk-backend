@@ -155,7 +155,7 @@ const getAllPrices = async (req, res) => {
     const [devices, pricing] = await Promise.all([
       Device.find({ status: 'active' }).select('_id').lean(),
       RecyclerDevicePricing.find({ isActive: true })
-        .populate({ path: 'recyclerId', match: { status: 'approved' }, select: 'companyName city' })
+        .populate({ path: 'recyclerId', match: { status: 'approved' }, select: 'companyName city logo usps' })
         .select('recyclerId deviceId storagePricing')
         .lean(),
     ]);
@@ -165,7 +165,13 @@ const getAllPrices = async (req, res) => {
       const prices = byDevice.get(String(deviceId));
       if (!recyclerId || !prices) return; // recycler not approved, or phone no longer listed
       prices.push({
-        recycler: { id: recyclerId._id, name: recyclerId.companyName, city: recyclerId.city },
+        recycler: {
+          id: recyclerId._id,
+          name: recyclerId.companyName,
+          city: recyclerId.city,
+          logo: recyclerId.logo || '',
+          usps: recyclerId.usps || [],
+        },
         storagePricing: storagePricing.map(({ storage, network, conditions }) => ({ storage, network, conditions })),
       });
     });
