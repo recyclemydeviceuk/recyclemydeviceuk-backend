@@ -4,6 +4,8 @@ const { HTTP_STATUS } = require('../../config/constants');
 const { sendEmail } = require('../../services/email/brevoService');
 const { generateOrderNumber } = require('../../utils/generateOTP');
 const { generateInvoicePDF } = require('../../utils/pdfGenerator');
+const { normalizeEmail } = require('../../services/emailCodes');
+const { useEmailProof } = require('../../services/customerEmailVerification');
 
 // @desc    Create order (guest/anonymous)
 // @route   POST /api/customer/orders
@@ -23,12 +25,13 @@ const createOrder = async (req, res) => {
       postageOption,
       amount,
       customerName,
-      customerEmail,
       customerPhone,
       address,
       city,
       postcode,
+      emailToken,
     } = req.body;
+    const customerEmail = normalizeEmail(req.body.customerEmail);
 
     // Validation
     if (!deviceId || !recyclerId || !deviceCondition || !amount) {
@@ -60,6 +63,15 @@ const createOrder = async (req, res) => {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         success: false,
         message: 'Invalid recycler selected',
+      });
+    }
+
+    // Only customers who proved their email with a code can place an order
+    if (!(await useEmailProof(customerEmail, emailToken))) {
+      return res.status(HTTP_STATUS.FORBIDDEN).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        message: 'Please verify your email address before placing your order. If you don’t see the option, refresh the page.',
       });
     }
 
