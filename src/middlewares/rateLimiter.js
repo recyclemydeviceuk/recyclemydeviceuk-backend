@@ -119,8 +119,37 @@ const verificationAttemptLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Checkout email codes. Higher than the seller limit because mobile customers often share an IP address;
+// each email address also has its own wait between codes.
+const checkoutCodeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 15, // 15 emails per windowMs
+  message: {
+    success: false,
+    message: 'Too many codes requested. Please try again in 15 minutes.',
+  },
+  skipFailedRequests: true, // only count requests that actually sent an email
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Checkout code attempts (only failed attempts count)
+const checkoutAttemptLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 20, // 20 failed attempts per windowMs
+  message: {
+    success: false,
+    message: 'Too many incorrect codes. Please try again in 15 minutes.',
+  },
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 module.exports = {
   generalLimiter,
+  checkoutCodeLimiter,
+  checkoutAttemptLimiter,
   verificationEmailLimiter,
   verificationAttemptLimiter,
   authLimiter,

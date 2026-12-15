@@ -8,6 +8,7 @@ const REQUEST_TIMEOUT_MS = 15000;
 // Email templates
 const templates = {
   adminOTP: require('./templates/adminOTP'),
+  checkoutEmailCode: require('./templates/checkoutEmailCode'),
   contactResponse: require('./templates/contactResponse'),
   orderConfirmation: require('./templates/orderConfirmation'),
   orderStatusUpdate: require('./templates/orderStatusUpdate'),
@@ -170,6 +171,9 @@ const sendRecyclerRejection = async (email, rejectionData) =>
 const sendRecyclerEmailVerification = async (email, verificationData) =>
   sendTemplatedEmail('recyclerEmailVerification', email, verificationData);
 
+const sendCheckoutEmailCode = async (email, codeData) =>
+  sendTemplatedEmail('checkoutEmailCode', email, codeData);
+
 /**
  * Send bulk emails (with rate limiting)
  * @param {Array} emails - Array of email objects
@@ -204,5 +208,6 @@ module.exports = {
   sendRecyclerApproval,
   sendRecyclerRejection,
   sendRecyclerEmailVerification,
+  sendCheckoutEmailCode,
   sendBulkEmails,
 };

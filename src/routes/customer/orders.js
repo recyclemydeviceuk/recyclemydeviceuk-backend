@@ -8,8 +8,14 @@ const {
   getPriceQuote,
   cancelOrder,
 } = require('../../controllers/customer/orderController');
+const { sendEmailCode, verifyEmailCode } = require('../../controllers/customer/orderEmailController');
+const { checkoutCodeLimiter, checkoutAttemptLimiter } = require('../../middlewares/rateLimiter');
 
 // All routes are public (no authentication required)
+
+// Customers prove their email with a 6-digit code before they can place an order
+router.post('/email/send-code', checkoutCodeLimiter, sendEmailCode);
+router.post('/email/verify-code', checkoutAttemptLimiter, verifyEmailCode);
 
 // Order routes
 router.post('/', createOrder);

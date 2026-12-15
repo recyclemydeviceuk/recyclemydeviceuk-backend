@@ -13,7 +13,14 @@ const otpSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['admin_login', 'recycler_login', 'password_reset', 'recycler_email_verification'],
+    enum: [
+      'admin_login',
+      'recycler_login',
+      'password_reset',
+      'recycler_email_verification',
+      'customer_email_verification', // checkout code
+      'customer_email_proof', // hashed proof that the code was entered, sent with the order
+    ],
     required: true,
   },
   expiresAt: {
