@@ -32,7 +32,7 @@ const getAllBlogs = async (req, res) => {
         .sort({ publishedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .select('title excerpt image category author publishedAt readTime'),
+        .select('title slug excerpt image category author publishedAt readTime'),
       Blog.countDocuments(filter),
     ]);
 
