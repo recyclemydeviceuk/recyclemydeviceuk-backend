@@ -147,6 +147,44 @@ const getDevicePrices = async (req, res) => {
   }
 };
 
+// @desc    Get every active phone's prices in one request, without recycler contact details
+// @route   GET /api/customer/pricing
+// @access  Public
+const getAllPrices = async (req, res) => {
+  try {
+    const [devices, pricing] = await Promise.all([
+      Device.find({ status: 'active' }).select('_id').lean(),
+      RecyclerDevicePricing.find({ isActive: true })
+        .populate({ path: 'recyclerId', match: { status: 'approved' }, select: 'companyName city' })
+        .select('recyclerId deviceId storagePricing')
+        .lean(),
+    ]);
+
+    const byDevice = new Map(devices.map((device) => [String(device._id), []]));
+    pricing.forEach(({ recyclerId, deviceId, storagePricing }) => {
+      const prices = byDevice.get(String(deviceId));
+      if (!recyclerId || !prices) return; // recycler not approved, or phone no longer listed
+      prices.push({
+        recycler: { id: recyclerId._id, name: recyclerId.companyName, city: recyclerId.city },
+        storagePricing: storagePricing.map(({ storage, network, conditions }) => ({ storage, network, conditions })),
+      });
+    });
+
+    res.set('Cache-Control', 'public, max-age=300');
+    res.status(HTTP_STATUS.OK).json({
+      success: true,
+      data: [...byDevice].map(([deviceId, prices]) => ({ deviceId, pricing: prices })),
+    });
+  } catch (error) {
+    console.error('Get All Prices Error:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      message: 'Failed to fetch prices',
+    });
+  }
+};
+
 module.exports = {
+  getAllPrices,
   getDevicePrices,
 };
