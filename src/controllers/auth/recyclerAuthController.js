@@ -9,12 +9,20 @@ const { rejectUnverifiedLogin } = require('../../services/recyclerEmailVerificat
 // Store password reset tokens (in production, use Redis)
 const resetTokenStore = new Map();
 
+// One email can own several partner accounts. Returns the ones that can log in, and the account to
+// explain the refusal with when none can.
+const findLoginAccounts = async (email) => {
+  const Recycler = require('../../models/Recycler');
+  const accounts = await Recycler.find({ email }).sort({ companyName: 1 });
+  const usable = accounts.filter((account) => account.status === 'approved' && account.emailVerified);
+  return { usable, recycler: usable[0] || accounts[0] };
+};
+
 // @desc    Send OTP to recycler email for login
 // @route   POST /api/auth/recycler/send-otp
 // @access  Public
 const sendRecyclerOTP = async (req, res) => {
   try {
-    const Recycler = require('../../models/Recycler');
     const OTP = require('../../models/OTP');
     const { email } = req.body;
 
@@ -28,7 +36,8 @@ const sendRecyclerOTP = async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     // Find recycler
-    const recycler = await Recycler.findOne({ email: normalizedEmail });
+    const { usable, recycler } = await findLoginAccounts(normalizedEmail);
+    const ownsSeveral = usable.length > 1;
 
     if (!recycler) {
       // Not approved yet: point applicants at the step they are on
@@ -99,7 +108,7 @@ const sendRecyclerOTP = async (req, res) => {
             <h1 style="color: #1b981b;">Recycler Login Verification</h1>
             
             <p style="font-size: 16px; line-height: 1.6;">
-              Hello ${recycler.name},
+              Hello${ownsSeveral ? '' : ` ${recycler.name}`},
             </p>
 
             <p style="font-size: 16px; line-height: 1.6;">
@@ -139,8 +148,8 @@ const sendRecyclerOTP = async (req, res) => {
       message: 'OTP sent to your email',
       data: {
         email: normalizedEmail,
-        recyclerName: recycler.name,
-        companyName: recycler.companyName,
+        // Left out when there are several accounts, as the person has not picked one yet
+        ...(!ownsSeveral && { recyclerName: recycler.name, companyName: recycler.companyName }),
       },
     });
   } catch (error) {
@@ -153,15 +162,15 @@ const sendRecyclerOTP = async (req, res) => {
   }
 };
 
-// @desc    Verify OTP and login recycler
+// @desc    Verify OTP and login recycler. When the email owns several accounts, a correct code without
+//          a recyclerId returns the accounts to choose from; send the same code again with the choice.
 // @route   POST /api/auth/recycler/verify-otp
 // @access  Public
 const verifyRecyclerOTP = async (req, res) => {
   try {
-    const Recycler = require('../../models/Recycler');
     const OTP = require('../../models/OTP');
     const RecyclerSession = require('../../models/RecyclerSession');
-    const { email, otp } = req.body;
+    const { email, otp, recyclerId } = req.body;
 
     if (!email || !otp) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
@@ -173,7 +182,10 @@ const verifyRecyclerOTP = async (req, res) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     // Find recycler
-    const recycler = await Recycler.findOne({ email: normalizedEmail });
+    const accounts = await findLoginAccounts(normalizedEmail);
+    const recycler = recyclerId
+      ? accounts.usable.find((account) => account._id.toString() === String(recyclerId))
+      : accounts.recycler;
 
     if (!recycler) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
@@ -243,6 +255,22 @@ const verifyRecyclerOTP = async (req, res) => {
       });
     }
 
+    // Several accounts: ask which one. The code stays usable until the choice is made or it expires.
+    if (!recyclerId && accounts.usable.length > 1) {
+      return res.status(HTTP_STATUS.OK).json({
+        success: true,
+        message: 'Choose an account',
+        data: {
+          chooseAccount: true,
+          accounts: accounts.usable.map((account) => ({
+            id: account._id,
+            companyName: account.companyName,
+            logo: account.logo,
+          })),
+        },
+      });
+    }
+
     // OTP verified - mark as used
     otpRecord.verified = true;
     await otpRecord.save();
@@ -264,13 +292,6 @@ const verifyRecyclerOTP = async (req, res) => {
     });
 
     // Also generate JWT token for additional security
-    console.log('Creating JWT with:', {
-      id: recycler._id.toString(),
-      email: normalizedEmail,
-      role: 'recycler',
-      sessionToken
-    });
-    
     const jwtToken = generateToken({ 
       id: recycler._id.toString(), // Convert to string
       email: normalizedEmail,

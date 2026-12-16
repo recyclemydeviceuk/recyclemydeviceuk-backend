@@ -43,7 +43,7 @@ const markSellerEmailVerified = async (email) => {
   const update = { $set: { emailVerified: true, emailVerifiedAt: new Date() } };
   await Promise.all([
     RecyclerApplication.updateMany({ email, status: { $in: ['pending', 'approved'] }, emailVerified: { $ne: true } }, update),
-    Recycler.updateOne({ email, emailVerified: { $ne: true } }, update),
+    Recycler.updateMany({ email, emailVerified: { $ne: true } }, update),
   ]);
 };
 

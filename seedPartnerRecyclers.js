@@ -4,7 +4,8 @@
 //   node seedPartnerRecyclers.js --offline  prints the price table only (no database needed)
 //   node seedPartnerRecyclers.js --apply    writes to the database
 //
-// Safe to re-run: recyclers are matched by email and updated in place, pricing is upserted per device.
+// Safe to re-run: recyclers are matched by company name and updated in place (their login email is kept),
+// pricing is upserted per device.
 // Nothing is deleted. Each --apply run saves an undo record in backups/.
 require('dotenv').config();
 const fs = require('fs');
@@ -241,12 +242,12 @@ async function main() {
 
   for (const partner of PARTNERS) {
     const p = partner.profile;
-    const existing = await Recycler.findOne({ email: p.email }).lean();
+    const existing = await Recycler.findOne({ companyName: p.companyName }).lean();
     const pricingBefore = existing
       ? await RecyclerDevicePricing.find({ recyclerId: existing._id }).lean()
       : [];
     const prefsBefore = existing ? await RecyclerPreferences.findOne({ recyclerId: existing._id }).lean() : null;
-    console.log(`${p.companyName} <${p.email}>: ${existing ? `exists (status ${existing.status}), will update` : 'new, will create as approved'}`
+    console.log(`${p.companyName}: ${existing ? `exists (status ${existing.status}), will update` : 'new, will create as approved'}`
       + ` | pricing docs now: ${pricingBefore.length}, after: ${devices.length}`);
 
     if (!APPLY) continue;
@@ -254,7 +255,7 @@ async function main() {
     let recycler;
     if (existing) {
       recycler = await Recycler.findByIdAndUpdate(existing._id, {
-        $set: { ...p, businessHours: BUSINESS_HOURS, status: 'approved', isActive: true, approvedAt: existing.approvedAt || new Date() },
+        $set: { ...p, email: existing.email, businessHours: BUSINESS_HOURS, status: 'approved', isActive: true, approvedAt: existing.approvedAt || new Date() },
       }, { new: true });
     } else {
       recycler = await Recycler.create({

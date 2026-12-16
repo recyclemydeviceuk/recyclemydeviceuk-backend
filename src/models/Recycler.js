@@ -7,10 +7,10 @@ const recyclerSchema = new mongoose.Schema({
     required: [true, 'Contact name is required'],
     trim: true,
   },
+  // Not unique: one person can run several partner accounts and picks one when logging in.
   email: {
     type: String,
     required: [true, 'Email is required'],
-    unique: true,
     lowercase: true,
     trim: true,
   },
