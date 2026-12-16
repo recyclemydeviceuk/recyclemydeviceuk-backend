@@ -56,8 +56,8 @@ const createCounterOffer = async (req, res) => {
     // Generate unique token for customer access
     const token = crypto.randomBytes(32).toString('hex');
 
-    // By id, as one email can own several recycler accounts
-    const creator = await Recycler.findById(req.user.id);
+    // Look up the recycler by email
+    const creator = await Recycler.findOne({ email: req.user.email });
     
     if (!creator) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({

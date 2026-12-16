@@ -29,7 +29,7 @@ const getDevicePrices = async (req, res) => {
       .populate({
         path: 'recyclerId',
         match: { status: 'approved' }, // Only approved recyclers
-        select: 'companyName city logo usps status',
+        select: 'companyName email phone city logo usps status',
       })
       .sort({ createdAt: -1 });
 
@@ -81,6 +81,8 @@ const getDevicePrices = async (req, res) => {
             recycler: {
               id: pricing.recyclerId._id,
               name: pricing.recyclerId.companyName,
+              email: pricing.recyclerId.email,
+              phone: pricing.recyclerId.phone,
               city: pricing.recyclerId.city,
               logo: pricing.recyclerId.logo,
               usps: pricing.recyclerId.usps || [],
@@ -127,6 +129,8 @@ const getDevicePrices = async (req, res) => {
           recycler: {
             id: p.recyclerId._id,
             name: p.recyclerId.companyName,
+            email: p.recyclerId.email,
+            phone: p.recyclerId.phone,
             city: p.recyclerId.city,
           },
           storagePricing: p.storagePricing,
