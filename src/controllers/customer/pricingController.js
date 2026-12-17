@@ -11,6 +11,9 @@ const TRADING = { status: 'approved', isActive: { $ne: false } };
 /**
  * Recyclers can switch a storage size, condition or network off for every phone at once. This returns a function
  * that removes those prices, and any left empty, from one recycler's list.
+ *
+ * A phone on a network the recycler has no price for gets their Unlocked price, so networksOff says which ones
+ * they don't buy at all.
  */
 const offeredPrices = async () => {
   const settings = await RecyclerPreferences.find().select('recyclerId enabledStorage enabledConditions enabledNetworks').lean();
@@ -23,7 +26,8 @@ const offeredPrices = async () => {
         .filter(([, on]) => on === false)
         .map(([name]) => name.toLowerCase())
     );
-    return storagePricing
+    const networksOff = Object.keys(enabledNetworks).filter((name) => enabledNetworks[name] === false);
+    const prices = storagePricing
       .filter(({ storage, network }) => enabledStorage[storage] !== false && enabledNetworks[network || 'Unlocked'] !== false)
       .map(({ storage, network, conditions }) => ({
         storage,
@@ -33,6 +37,7 @@ const offeredPrices = async () => {
         ),
       }))
       .filter(({ conditions }) => Object.keys(conditions).length > 0);
+    return { storagePricing: prices, networksOff };
   };
 };
 
@@ -70,7 +75,7 @@ const getDevicePrices = async (req, res) => {
     const [offered, scores] = await Promise.all([offeredPrices(), recyclerScores()]);
     const approvedPricing = pricingData
       .filter((p) => p.recyclerId)
-      .map((p) => ({ ...p, storagePricing: offered(p.recyclerId._id, p.storagePricing) }));
+      .map((p) => ({ ...p, ...offered(p.recyclerId._id, p.storagePricing) }));
 
     if (!approvedPricing || approvedPricing.length === 0) {
       return res.status(HTTP_STATUS.OK).json({
@@ -94,10 +99,12 @@ const getDevicePrices = async (req, res) => {
       
       const offers = approvedPricing
         .map((pricing) => {
-          // Find the storage + network pricing combination
-          // First try exact network match, then fall back to Unlocked pricing
+          if (pricing.networksOff.includes(selectedNetwork)) return null;
+          const conditionKey = condition.toLowerCase();
+
+          // This network's own price, or else the Unlocked one
           let storagePrice = pricing.storagePricing.find(
-            (sp) => sp.storage === storage && sp.network === selectedNetwork
+            (sp) => sp.storage === storage && sp.network === selectedNetwork && sp.conditions[conditionKey]
           );
           if (!storagePrice) {
             storagePrice = pricing.storagePricing.find(
@@ -107,8 +114,6 @@ const getDevicePrices = async (req, res) => {
 
           if (!storagePrice) return null;
 
-          // Get the condition price
-          const conditionKey = condition.toLowerCase();
           const price = storagePrice.conditions[conditionKey];
 
           if (price === undefined || price === null) return null;
@@ -172,6 +177,7 @@ const getDevicePrices = async (req, res) => {
             score: scores.get(String(p.recyclerId._id)) || null,
           },
           storagePricing: p.storagePricing,
+          networksOff: p.networksOff,
         })),
       },
     });
@@ -213,7 +219,7 @@ const getAllPrices = async (req, res) => {
           usps: recyclerId.usps || [],
           score: scores.get(String(recyclerId._id)) || null,
         },
-        storagePricing: offered(recyclerId._id, storagePricing),
+        ...offered(recyclerId._id, storagePricing),
       });
     });
 

@@ -56,7 +56,7 @@ const getAllDevices = async (req, res) => {
         .sort(sort)
         .skip(skip)
         .limit(limit)
-        .select('name brand category image storageOptions conditionOptions specifications status'),
+        .select('name brand category image storageOptions conditionOptions networkOptions specifications status'),
       Device.countDocuments(filter),
     ]);
 
