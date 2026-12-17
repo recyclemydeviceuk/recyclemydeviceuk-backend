@@ -1,5 +1,7 @@
 // Contact submissions
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
+const { emailLayout, escapeHtml, multiline, paragraph } = require('../../services/email/layout');
 const { sendEmail } = require('../../services/email/brevoService');
 
 // @desc    Get all contact submissions
@@ -20,9 +22,11 @@ const getAllContacts = async (req, res) => {
     if (status) filter.status = status;
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { subject: { $regex: search, $options: 'i' } },
+        { name: contains(search) },
+        { email: contains(search) },
+        { subject: contains(search) },
+        { message: contains(search) },
+        { orderNumber: contains(search) },
       ];
     }
     if (startDate && endDate) {
@@ -33,7 +37,7 @@ const getAllContacts = async (req, res) => {
     }
 
     const contacts = await Contact.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
 
@@ -125,19 +129,14 @@ const replyToContact = async (req, res) => {
       await sendEmail({
         to: contact.email,
         subject: `Re: ${contact.subject || 'Your Contact Form Submission'}`,
-        htmlBody: `
-          <h2>Hello ${contact.name},</h2>
-          <p>Thank you for contacting Recycle My Device. Here's our response to your inquiry:</p>
-          <div style="background-color: #f5f5f5; padding: 15px; border-left: 3px solid #f59e0b; margin: 20px 0;">
-            ${message}
-          </div>
-          <p><strong>Your Original Message:</strong></p>
-          <p style="color: #666;">${contact.message}</p>
-          <hr />
-          <p style="color: #999; font-size: 12px;">
-            If you have any further questions, please don't hesitate to contact us.
-          </p>
-        `,
+        html: emailLayout({
+          title: 'A reply to your message',
+          body: [
+            paragraph(`Hello ${escapeHtml(contact.name)},`),
+            paragraph(multiline(message)),
+            `<p style="margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e5e7ea; color: #676e76; font-size: 14px;"><strong>You wrote:</strong><br>${multiline(contact.message)}</p>`,
+          ].join('\n'),
+        }),
       });
 
       contact.status = 'resolved';

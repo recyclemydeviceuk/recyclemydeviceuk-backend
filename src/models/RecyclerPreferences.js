@@ -25,11 +25,10 @@ const recyclerPreferencesSchema = new mongoose.Schema({
     type: Map,
     of: Boolean,
     default: {
-      'Like New': true,
+      'New': true,
       'Good': true,
-      'Fair': true,
       'Poor': true,
-      'Faulty': true,
+      'Broken': true,
     },
   },
   // Enabled network options

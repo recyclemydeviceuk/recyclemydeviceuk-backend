@@ -2,7 +2,39 @@
 const { HTTP_STATUS } = require('../../config/constants');
 const RecyclerDevicePricing = require('../../models/RecyclerDevicePricing');
 const Device = require('../../models/Device');
-const Recycler = require('../../models/Recycler');
+const RecyclerPreferences = require('../../models/RecyclerPreferences');
+const { recyclerScores } = require('../../services/reviewScores');
+
+// Approved, and not paused by the recycler or an admin
+const TRADING = { status: 'approved', isActive: { $ne: false } };
+
+/**
+ * Recyclers can switch a storage size, condition or network off for every phone at once. This returns a function
+ * that removes those prices, and any left empty, from one recycler's list.
+ */
+const offeredPrices = async () => {
+  const settings = await RecyclerPreferences.find().select('recyclerId enabledStorage enabledConditions enabledNetworks').lean();
+  const byRecycler = new Map(settings.map((item) => [String(item.recyclerId), item]));
+
+  return (recyclerId, storagePricing) => {
+    const { enabledStorage = {}, enabledConditions = {}, enabledNetworks = {} } = byRecycler.get(String(recyclerId)) || {};
+    const offKeys = new Set(
+      Object.entries(enabledConditions)
+        .filter(([, on]) => on === false)
+        .map(([name]) => name.toLowerCase())
+    );
+    return storagePricing
+      .filter(({ storage, network }) => enabledStorage[storage] !== false && enabledNetworks[network || 'Unlocked'] !== false)
+      .map(({ storage, network, conditions }) => ({
+        storage,
+        network,
+        conditions: Object.fromEntries(
+          Object.entries(conditions || {}).filter(([key, price]) => price > 0 && !offKeys.has(key))
+        ),
+      }))
+      .filter(({ conditions }) => Object.keys(conditions).length > 0);
+  };
+};
 
 // @desc    Get all prices for a device from all recyclers
 // @route   GET /api/customer/pricing/device/:deviceId
@@ -28,13 +60,17 @@ const getDevicePrices = async (req, res) => {
     })
       .populate({
         path: 'recyclerId',
-        match: { status: 'approved' }, // Only approved recyclers
+        match: TRADING,
         select: 'companyName email phone city logo usps status',
       })
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1, _id: -1 })
+      .lean();
 
-    // Filter out any pricing where recyclerId is null (recycler not approved)
-    const approvedPricing = pricingData.filter(p => p.recyclerId !== null);
+    // recyclerId is null when the recycler is not trading
+    const [offered, scores] = await Promise.all([offeredPrices(), recyclerScores()]);
+    const approvedPricing = pricingData
+      .filter((p) => p.recyclerId)
+      .map((p) => ({ ...p, storagePricing: offered(p.recyclerId._id, p.storagePricing) }));
 
     if (!approvedPricing || approvedPricing.length === 0) {
       return res.status(HTTP_STATUS.OK).json({
@@ -73,7 +109,7 @@ const getDevicePrices = async (req, res) => {
 
           // Get the condition price
           const conditionKey = condition.toLowerCase();
-          const price = storagePrice.conditions.get(conditionKey);
+          const price = storagePrice.conditions[conditionKey];
 
           if (price === undefined || price === null) return null;
 
@@ -86,6 +122,7 @@ const getDevicePrices = async (req, res) => {
               city: pricing.recyclerId.city,
               logo: pricing.recyclerId.logo,
               usps: pricing.recyclerId.usps || [],
+              score: scores.get(String(pricing.recyclerId._id)) || null,
             },
             price,
             storage,
@@ -132,6 +169,7 @@ const getDevicePrices = async (req, res) => {
             email: p.recyclerId.email,
             phone: p.recyclerId.phone,
             city: p.recyclerId.city,
+            score: scores.get(String(p.recyclerId._id)) || null,
           },
           storagePricing: p.storagePricing,
         })),
@@ -152,18 +190,20 @@ const getDevicePrices = async (req, res) => {
 // @access  Public
 const getAllPrices = async (req, res) => {
   try {
-    const [devices, pricing] = await Promise.all([
+    const [devices, pricing, offered, scores] = await Promise.all([
       Device.find({ status: 'active' }).select('_id').lean(),
       RecyclerDevicePricing.find({ isActive: true })
-        .populate({ path: 'recyclerId', match: { status: 'approved' }, select: 'companyName city logo usps' })
+        .populate({ path: 'recyclerId', match: TRADING, select: 'companyName city logo usps' })
         .select('recyclerId deviceId storagePricing')
         .lean(),
+      offeredPrices(),
+      recyclerScores(),
     ]);
 
     const byDevice = new Map(devices.map((device) => [String(device._id), []]));
     pricing.forEach(({ recyclerId, deviceId, storagePricing }) => {
       const prices = byDevice.get(String(deviceId));
-      if (!recyclerId || !prices) return; // recycler not approved, or phone no longer listed
+      if (!recyclerId || !prices) return; // recycler not trading, or phone no longer listed
       prices.push({
         recycler: {
           id: recyclerId._id,
@@ -171,8 +211,9 @@ const getAllPrices = async (req, res) => {
           city: recyclerId.city,
           logo: recyclerId.logo || '',
           usps: recyclerId.usps || [],
+          score: scores.get(String(recyclerId._id)) || null,
         },
-        storagePricing: storagePricing.map(({ storage, network, conditions }) => ({ storage, network, conditions })),
+        storagePricing: offered(recyclerId._id, storagePricing),
       });
     });
 

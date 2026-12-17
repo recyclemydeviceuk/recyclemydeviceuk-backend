@@ -2,6 +2,7 @@
 const RecyclerApplication = require('../../models/RecyclerApplication');
 const Recycler = require('../../models/Recycler');
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 const { sendEmail } = require('../../services/email/brevoService');
 
 // @desc    Get all recycler applications
@@ -20,15 +21,15 @@ const getAllApplications = async (req, res) => {
     if (status) filter.status = status;
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { companyName: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } },
+        { name: contains(search) },
+        { email: contains(search) },
+        { companyName: contains(search) },
+        { phone: contains(search) },
       ];
     }
 
     const applications = await RecyclerApplication.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .populate('processedBy', 'email')
@@ -163,7 +164,7 @@ const approveApplication = async (req, res) => {
               We are pleased to inform you that your application to become a recycler partner with <strong>Recycle My Device</strong> has been approved!
             </p>
 
-            <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 15px; margin: 20px 0;">
+            <div style="background-color: #ffffff; border-left: 4px solid #10b981; padding: 15px; margin: 20px 0;">
               <h3 style="margin-top: 0; color: #047857;">How to Access Your Portal</h3>
               <p style="margin: 10px 0;"><strong>Your Email:</strong> ${application.email}</p>
               <p style="margin: 10px 0; font-size: 14px; color: #666;">
@@ -175,12 +176,12 @@ const approveApplication = async (req, res) => {
             </div>
 
             <div style="text-align: center; margin: 30px 0;">
-              <a href="${portalUrl}" style="background-color: #f59e0b; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
+              <a href="${portalUrl}" style="background-color: #00bf63; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
                 Access Recycler Portal
               </a>
             </div>
 
-            <h3 style="color: #1e3a8a;">What's Next?</h3>
+            <h3 style="color: #1a1d1f;">What's Next?</h3>
             <ul style="line-height: 1.8;">
               <li>Click the button above to access the recycler portal</li>
               <li>Enter your email address (${application.email})</li>
@@ -190,7 +191,7 @@ const approveApplication = async (req, res) => {
             </ul>
 
             <p style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #666; font-size: 14px;">
-              If you have any questions, please contact us at <a href="mailto:support@recyclemydevice.com">support@recyclemydevice.com</a>
+              If you have any questions, please contact us at <a href="mailto:support@recyclemydevice.co.uk">support@recyclemydevice.co.uk</a>
             </p>
 
             <p style="color: #666; font-size: 14px;">
@@ -290,7 +291,7 @@ const rejectApplication = async (req, res) => {
               <p style="margin: 0; font-size: 15px;">${reason}</p>
             </div>
 
-            <h3 style="color: #1e3a8a;">What Can You Do?</h3>
+            <h3 style="color: #1a1d1f;">What Can You Do?</h3>
             <ul style="line-height: 1.8;">
               <li>Review the reason for rejection carefully</li>
               <li>Address the mentioned issues or concerns</li>
@@ -299,7 +300,7 @@ const rejectApplication = async (req, res) => {
             </ul>
 
             <p style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #666; font-size: 14px;">
-              If you have any questions or need further information, please contact us at <a href="mailto:support@recyclemydevice.com">support@recyclemydevice.com</a>
+              If you have any questions or need further information, please contact us at <a href="mailto:support@recyclemydevice.co.uk">support@recyclemydevice.co.uk</a>
             </p>
 
             <p style="color: #666; font-size: 14px;">

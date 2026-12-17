@@ -1,5 +1,6 @@
 // Public contact form (no authentication required)
-const { HTTP_STATUS } = require('../../config/constants');
+const { APP_CONFIG, HTTP_STATUS } = require('../../config/constants');
+const { button, details, emailLayout, escapeHtml, multiline, paragraph, siteUrl } = require('../../services/email/layout');
 const { sendEmail } = require('../../services/email/brevoService');
 
 // @desc    Submit contact form
@@ -38,7 +39,7 @@ const submitContactForm = async (req, res) => {
     const contact = await Contact.create({
       name,
       email,
-      phone: orderNumber || '', // Store order number in phone field for now
+      orderNumber,
       subject,
       message,
       category: 'General',
@@ -49,33 +50,15 @@ const submitContactForm = async (req, res) => {
     try {
       await sendEmail({
         to: email,
-        subject: 'We Received Your Message - Recycle My Device',
-        htmlBody: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1e3a8a;">Thank You for Contacting Us!</h1>
-            
-            <p style="font-size: 16px;">Hello ${name},</p>
-            
-            <p style="font-size: 16px; line-height: 1.6;">
-              We have received your message and our team will get back to you within 24-48 hours.
-            </p>
-
-            <div style="background-color: #f0f4ff; border-left: 4px solid #1e3a8a; padding: 15px; margin: 20px 0;">
-              <p style="margin: 0;"><strong>Subject:</strong> ${subject || 'General Inquiry'}</p>
-              <p style="margin: 10px 0 0 0;"><strong>Your Message:</strong></p>
-              <p style="margin: 5px 0 0 0; color: #666;">${message}</p>
-            </div>
-
-            <p style="font-size: 14px; color: #666;">
-              If you have any urgent concerns, please call us at <strong>+44 123 456 7890</strong>
-            </p>
-
-            <p style="color: #666; font-size: 14px; margin-top: 30px;">
-              Best regards,<br>
-              <strong>Recycle My Device Support Team</strong>
-            </p>
-          </div>
-        `,
+        subject: 'We have your message',
+        html: emailLayout({
+          title: 'Thanks for getting in touch',
+          body: [
+            paragraph(`Hello ${escapeHtml(name)},`),
+            paragraph('We have your message and aim to reply within 24 hours.'),
+            paragraph(`<strong>${escapeHtml(subject)}</strong><br>${multiline(message)}`),
+          ].join('\n'),
+        }),
       });
     } catch (emailError) {
       console.error('Confirmation email failed:', emailError);
@@ -84,26 +67,17 @@ const submitContactForm = async (req, res) => {
     // Send notification to admin
     try {
       await sendEmail({
-        to: process.env.ADMIN_EMAIL || 'admin@recyclemydevice.com',
-        subject: `New Contact Form Submission - ${subject}`,
-        htmlBody: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1e3a8a;">New Contact Form Submission</h1>
-            
-            <div style="background-color: #f9fafb; padding: 20px; border-radius: 8px; margin: 20px 0;">
-              <p style="margin: 0;"><strong>Name:</strong> ${name}</p>
-              <p style="margin: 10px 0 0 0;"><strong>Email:</strong> ${email}</p>
-              <p style="margin: 10px 0 0 0;"><strong>Order Number:</strong> ${orderNumber || 'Not provided'}</p>
-              <p style="margin: 10px 0 0 0;"><strong>Subject:</strong> ${subject}</p>
-              <p style="margin: 10px 0 0 0;"><strong>Message:</strong></p>
-              <p style="margin: 5px 0 0 0; padding: 10px; background: white; border-radius: 4px;">${message}</p>
-            </div>
-
-            <p style="font-size: 14px; color: #666;">
-              Submission ID: <strong>${contact._id}</strong>
-            </p>
-          </div>
-        `,
+        to: APP_CONFIG.ADMIN_EMAIL,
+        replyTo: email,
+        subject: `New message: ${subject}`,
+        html: emailLayout({
+          title: 'New message from the website',
+          body: [
+            details([['From', name], ['Email', email], ['Order number', orderNumber], ['Subject', subject]]),
+            paragraph(multiline(message)),
+            button('Open messages', siteUrl('/panel/contact-submissions')),
+          ].join('\n'),
+        }),
       });
     } catch (emailError) {
       console.error('Admin notification failed:', emailError);
@@ -213,34 +187,15 @@ const subscribeNewsletter = async (req, res) => {
     try {
       await sendEmail({
         to: email,
-        subject: 'Welcome to Recycle My Device Newsletter!',
-        htmlBody: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1e3a8a;">Welcome to Our Newsletter!</h1>
-            
-            <p style="font-size: 16px;">Hello,</p>
-            
-            <p style="font-size: 16px; line-height: 1.6;">
-              Thank you for subscribing to the Recycle My Device newsletter! You'll now receive:
-            </p>
-
-            <ul style="font-size: 16px; line-height: 1.8;">
-              <li>Latest device recycling tips</li>
-              <li>Special offers and promotions</li>
-              <li>Environmental impact updates</li>
-              <li>New device listings</li>
-            </ul>
-
-            <p style="font-size: 14px; color: #666; margin-top: 30px;">
-              You can unsubscribe at any time by clicking the unsubscribe link in our emails.
-            </p>
-
-            <p style="color: #666; font-size: 14px;">
-              Best regards,<br>
-              <strong>Recycle My Device Team</strong>
-            </p>
-          </div>
-        `,
+        subject: 'You’re on the list',
+        html: emailLayout({
+          title: 'Thanks for signing up',
+          body: [
+            paragraph('We’ll send you phone selling tips, price news and offers now and then.'),
+            paragraph('Changed your mind? Reply to this email and we’ll take you off the list.'),
+            button('See what your phone is worth', siteUrl('/sell-your-phone')),
+          ].join('\n'),
+        }),
       });
     } catch (emailError) {
       console.error('Welcome email failed:', emailError);

@@ -34,7 +34,7 @@ const deviceSchema = new mongoose.Schema({
     type: String,
     trim: true,
   }],
-  // Admin-managed condition options (e.g., ['Excellent', 'Good', 'Fair', 'Poor'])
+  // Admin-managed condition options (e.g., ['New', 'Good', 'Poor', 'Broken'])
   conditionOptions: [{
     type: String,
     trim: true,

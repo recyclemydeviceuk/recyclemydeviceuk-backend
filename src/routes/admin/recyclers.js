@@ -10,7 +10,6 @@ const {
   activateRecycler,
   updateRecycler,
   deleteRecycler,
-  getRecyclerStats,
   toggleActiveStatus,
 } = require('../../controllers/admin/recyclerController');
 const { protect, adminOnly } = require('../../middlewares/authMiddleware');
@@ -20,7 +19,6 @@ router.use(protect, adminOnly);
 
 // Recycler management routes
 router.get('/', getAllRecyclers);
-router.get('/stats', getRecyclerStats);
 router.get('/:id', getRecyclerById);
 router.put('/:id', updateRecycler);
 router.put('/:id/approve', approveRecycler);

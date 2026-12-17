@@ -3,171 +3,57 @@ const { HTTP_STATUS } = require('../../config/constants');
 const RecyclerDevicePricing = require('../../models/RecyclerDevicePricing');
 const RecyclerPreferences = require('../../models/RecyclerPreferences');
 const Device = require('../../models/Device');
+const { conditionKey } = require('../../services/conditionService');
+const { RequestError, route } = require('../../utils/respond');
 
-// @desc    Save complete device configuration (batch)
+// @desc    Save prices, which phones are offered, and the sizes, conditions and networks that are switched on
 // @route   POST /api/recycler/device-config/batch-save
 // @access  Private/Recycler
-const batchSaveConfiguration = async (req, res) => {
-  try {
-    const recyclerId = req.user._id;
-    const { 
-      selectedDevices, 
-      devicePricing, 
-      enabledStorage, 
-      enabledConditions,
-      enabledNetworks
-    } = req.body;
-
-    console.log('Batch save request:', {
-      recyclerId: recyclerId.toString(),
-      selectedDevicesCount: selectedDevices?.length,
-      devicePricingCount: devicePricing?.length,
-      enabledStorage,
-      enabledConditions,
-      enabledNetworks
-    });
-
-    // Validate request
-    if (!Array.isArray(selectedDevices)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        success: false,
-        message: 'selectedDevices must be an array',
-      });
-    }
-
-    if (!Array.isArray(devicePricing)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        success: false,
-        message: 'devicePricing must be an array',
-      });
-    }
-
-    // Update preferences
-    let preferences = await RecyclerPreferences.findOne({ recyclerId });
-    
-    if (preferences) {
-      if (enabledStorage) preferences.enabledStorage = enabledStorage;
-      if (enabledConditions) preferences.enabledConditions = enabledConditions;
-      if (enabledNetworks) preferences.enabledNetworks = enabledNetworks;
-      // Only update selectedDevices if provided and not empty (for bulk saves)
-      // For individual device saves, we skip this to preserve existing selections
-      if (selectedDevices && selectedDevices.length > 0) {
-        preferences.selectedDevices = selectedDevices;
-      }
-      await preferences.save();
-    } else {
-      preferences = await RecyclerPreferences.create({
-        recyclerId,
-        enabledStorage: enabledStorage || {},
-        enabledConditions: enabledConditions || {},
-        enabledNetworks: enabledNetworks || {},
-        selectedDevices: selectedDevices || [],
-      });
-    }
-
-    // Process device pricing
-    const savedPricing = [];
-    const errors = [];
-
-    for (const pricing of devicePricing) {
-      try {
-        const { deviceId, pricing: pricingData } = pricing;
-
-        if (!deviceId || !pricingData || !Array.isArray(pricingData)) {
-          errors.push({
-            deviceId,
-            error: 'Invalid pricing data format',
-          });
-          continue;
-        }
-
-        // Verify device exists
-        const device = await Device.findById(deviceId);
-        if (!device) {
-          errors.push({
-            deviceId,
-            error: 'Device not found',
-          });
-          continue;
-        }
-
-        // Transform pricing data to storage+network-based format
-        // Key is "storage||network" to support storage+network combinations
-        const storagePricingMap = {};
-        
-        pricingData.forEach(item => {
-          const { condition, storage, network, price } = item;
-          const networkKey = network || 'Unlocked';
-          const combinedKey = `${storage}||${networkKey}`;
-          
-          if (!storagePricingMap[combinedKey]) {
-            storagePricingMap[combinedKey] = { storage, network: networkKey, conditions: {} };
-          }
-          
-          // Normalize condition key to lowercase for consistency
-          const conditionKey = condition.toLowerCase();
-          storagePricingMap[combinedKey].conditions[conditionKey] = price || 0;
-        });
-
-        // Convert to array format preserving network field
-        const storagePricing = Object.values(storagePricingMap).map(entry => ({
-          storage: entry.storage,
-          network: entry.network,
-          conditions: entry.conditions,
-        }));
-
-        // Create or update pricing
-        let devicePricingDoc = await RecyclerDevicePricing.findOne({
-          recyclerId,
-          deviceId,
-        });
-
-        if (devicePricingDoc) {
-          devicePricingDoc.storagePricing = storagePricing;
-          devicePricingDoc.isActive = true;
-          await devicePricingDoc.save();
-        } else {
-          devicePricingDoc = await RecyclerDevicePricing.create({
-            recyclerId,
-            deviceId,
-            storagePricing,
-            isActive: true,
-          });
-        }
-
-        savedPricing.push({
-          deviceId,
-          success: true,
-        });
-      } catch (error) {
-        console.error('Error saving pricing for device:', pricing.deviceId, error);
-        errors.push({
-          deviceId: pricing.deviceId,
-          error: error.message,
-        });
-      }
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: `Configuration saved successfully. ${savedPricing.length} devices configured.`,
-      data: {
-        savedCount: savedPricing.length,
-        errorCount: errors.length,
-        savedPricing,
-        errors: errors.length > 0 ? errors : undefined,
-        preferences,
-      },
-    });
-  } catch (error) {
-    console.error('Batch Save Configuration Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to save configuration',
-      error: error.message,
-    });
+//
+// devicePricing: [{ deviceId, pricing: [{ storage, network, condition, price }] }] - phones to offer at these prices
+// removedDevices: [deviceId] - phones to stop offering. Their prices are kept in case they come back.
+// Phones in neither list are left as they are, so saving one page never changes another.
+const batchSaveConfiguration = route(async (req) => {
+  const recyclerId = req.user.id;
+  const { devicePricing = [], removedDevices = [], enabledStorage, enabledConditions, enabledNetworks } = req.body;
+  if (!Array.isArray(devicePricing) || !Array.isArray(removedDevices)) {
+    throw new RequestError('The prices were not sent correctly. Please refresh the page and try again.');
   }
-};
+
+  const known = new Set((await Device.find({ _id: { $in: devicePricing.map(({ deviceId }) => deviceId) } }).distinct('_id')).map(String));
+  const updates = devicePricing.map(({ deviceId, pricing }) => {
+    if (!known.has(String(deviceId))) throw new RequestError('One of these phones is no longer listed. Please refresh the page.');
+
+    const rows = new Map();
+    pricing.forEach(({ storage, network, condition, price }) => {
+      const amount = Number(price || 0);
+      if (!Number.isFinite(amount) || amount < 0) throw new RequestError('Prices must be £0 or more');
+      const key = `${storage}||${network || 'Unlocked'}`;
+      if (!rows.has(key)) rows.set(key, { storage, network: network || 'Unlocked', conditions: {} });
+      rows.get(key).conditions[conditionKey(condition)] = amount;
+    });
+    return { deviceId, storagePricing: [...rows.values()] };
+  });
+
+  for (const { deviceId, storagePricing } of updates) {
+    const prices = (await RecyclerDevicePricing.findOne({ recyclerId, deviceId })) || new RecyclerDevicePricing({ recyclerId, deviceId });
+    prices.set({ storagePricing, isActive: true });
+    await prices.save();
+  }
+  await RecyclerDevicePricing.updateMany({ recyclerId, deviceId: { $in: removedDevices } }, { isActive: false });
+
+  const preferences = (await RecyclerPreferences.findOne({ recyclerId })) || new RecyclerPreferences({ recyclerId });
+  if (enabledStorage) preferences.enabledStorage = enabledStorage;
+  if (enabledConditions) preferences.enabledConditions = enabledConditions;
+  if (enabledNetworks) preferences.enabledNetworks = enabledNetworks;
+  const removed = new Set(removedDevices.map(String));
+  preferences.selectedDevices = [
+    ...new Set([...preferences.selectedDevices.map(String), ...updates.map(({ deviceId }) => String(deviceId))]),
+  ].filter((id) => !removed.has(id));
+  await preferences.save();
+
+  return { data: { saved: updates.length, removed: removedDevices.length } };
+}, 'Your prices could not be saved. Please try again.');
 
 // @desc    Get complete device configuration
 // @route   GET /api/recycler/device-config

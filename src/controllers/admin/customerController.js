@@ -40,6 +40,7 @@ const getAllCustomers = async (req, res) => {
               ] 
             },
           },
+          devices: { $addToSet: '$deviceName' },
           lastOrderDate: { $max: '$createdAt' },
           firstOrderDate: { $min: '$createdAt' },
           phone: { $first: '$customerPhone' },
@@ -60,6 +61,7 @@ const getAllCustomers = async (req, res) => {
           totalOrders: 1,
           completedOrders: 1,
           totalEarned: 1,
+          devices: 1,
           lastOrderDate: 1,
           joinedDate: '$firstOrderDate',
         },
@@ -68,11 +70,7 @@ const getAllCustomers = async (req, res) => {
 
     // Determine order frequency for each customer
     const customersWithFrequency = customerAggregation.map(customer => {
-      let orderFrequency = 'First Time';
-      if (customer.totalOrders > 8) orderFrequency = 'Weekly';
-      else if (customer.totalOrders > 5) orderFrequency = 'Bi-weekly';
-      else if (customer.totalOrders > 2) orderFrequency = 'Monthly';
-      else if (customer.totalOrders > 1) orderFrequency = 'Occasionally';
+      const orderFrequency = customer.totalOrders > 1 ? 'Returning' : 'First order';
 
       return {
         id: `${customer.email}-${customer.name}`.replace(/[^a-zA-Z0-9]/g, '-'),
@@ -87,7 +85,8 @@ const getAllCustomers = async (req, res) => {
         lastOrderDate: customer.lastOrderDate,
         joinedDate: customer.joinedDate,
         orderFrequency,
-        devices: customer.devices || [],
+        devices: (customer.devices || []).filter(Boolean),
+        completedOrders: customer.completedOrders,
       };
     });
 
@@ -99,7 +98,8 @@ const getAllCustomers = async (req, res) => {
         c.name.toLowerCase().includes(searchLower) ||
         c.email.toLowerCase().includes(searchLower) ||
         c.phone.includes(search) ||
-        (c.city && c.city.toLowerCase().includes(searchLower))
+        (c.city && c.city.toLowerCase().includes(searchLower)) ||
+        (c.postcode && c.postcode.toLowerCase().includes(searchLower))
       );
     }
 
@@ -120,7 +120,8 @@ const getAllCustomers = async (req, res) => {
     // Calculate stats (from all customers, not just current page)
     const totalPayout = sortedCustomers.reduce((sum, c) => sum + c.totalEarned, 0);
     const totalOrdersCount = sortedCustomers.reduce((sum, c) => sum + c.totalOrders, 0);
-    const averageOrderValue = totalOrdersCount > 0 ? totalPayout / totalOrdersCount : 0;
+    const completedCount = sortedCustomers.reduce((sum, c) => sum + c.completedOrders, 0);
+    const averageOrderValue = completedCount > 0 ? totalPayout / completedCount : 0;
     const repeatCustomers = sortedCustomers.filter(c => c.totalOrders > 1).length;
 
     // Round all customer earnings in the paginated list
@@ -185,7 +186,7 @@ const getCustomerById = async (req, res) => {
     })
       .populate('recyclerId', 'companyName')
       .populate('deviceId', 'name')
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .lean();
 
     const completedOrders = orders.filter(o => o.status === 'completed');
@@ -213,21 +214,15 @@ const getCustomerById = async (req, res) => {
           let device = 'N/A';
           
           // Handle populated deviceId - Device model has 'name' field
-          if (order.deviceId) {
-            if (typeof order.deviceId === 'object' && order.deviceId.name) {
-              device = order.deviceId.name;
-            } else if (typeof order.deviceId === 'string') {
-              device = 'Device ID: ' + order.deviceId; // Fallback to ID if not populated
-            }
-          }
-          
+          device = order.deviceId?.name || order.deviceName || device;
+
           return {
             id: order._id,
             orderNumber: order.orderNumber,
             device,
             amount: order.amount,
             status: order.status,
-            recycler: order.recyclerId?.companyName || 'N/A',
+            recycler: order.recyclerId?.companyName || order.recyclerName || 'N/A',
             createdAt: order.createdAt,
           };
         }),

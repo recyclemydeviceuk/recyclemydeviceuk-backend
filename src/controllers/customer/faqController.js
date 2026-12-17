@@ -1,5 +1,6 @@
 // View FAQs
 const { HTTP_STATUS } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 
 // @desc    Get all FAQs
 // @route   GET /api/customer/faqs
@@ -17,8 +18,8 @@ const getAllFAQs = async (req, res) => {
 
     if (search) {
       filter.$or = [
-        { question: { $regex: search, $options: 'i' } },
-        { answer: { $regex: search, $options: 'i' } },
+        { question: contains(search) },
+        { answer: contains(search) },
       ];
     }
 
@@ -142,8 +143,8 @@ const searchFAQs = async (req, res) => {
 
     const faqs = await FAQ.find({
       $or: [
-        { question: { $regex: query, $options: 'i' } },
-        { answer: { $regex: query, $options: 'i' } },
+        { question: contains(query) },
+        { answer: contains(query) },
       ],
       status: 'active',
     })

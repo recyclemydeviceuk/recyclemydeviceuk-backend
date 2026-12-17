@@ -39,11 +39,10 @@ const PAYMENT_METHODS = {
 
 // Device Conditions
 const DEVICE_CONDITIONS = {
-  LIKE_NEW: 'like_new',
+  NEW: 'new',
   GOOD: 'good',
-  FAIR: 'fair',
   POOR: 'poor',
-  FAULTY: 'faulty',
+  BROKEN: 'broken',
 };
 
 // Device Categories
@@ -147,10 +146,15 @@ const NOTIFICATION_TYPES = {
 const APP_CONFIG = {
   NAME: 'Recycle My Device',
   VERSION: '1.0.0',
-  FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:5173',
+  // Used for the links in emails, so the live server must never fall back to localhost
+  FRONTEND_URL: (
+    process.env.FRONTEND_URL ||
+    (process.env.NODE_ENV === 'production' ? 'https://www.recyclemydevice.co.uk' : 'http://localhost:5173')
+  ).trim().replace(/\/+$/, ''),
   BACKEND_URL: process.env.BACKEND_URL || 'http://localhost:5000',
-  SUPPORT_EMAIL: 'support@recyclemydevice.com',
-  ADMIN_EMAIL: process.env.ADMIN_EMAIL || 'admin@recyclemydevice.com',
+  SUPPORT_EMAIL: 'support@recyclemydevice.co.uk',
+  // Where messages from the contact form go: ADMIN_EMAIL, or else the first person allowed into the admin panel
+  ADMIN_EMAIL: process.env.ADMIN_EMAIL || (process.env.ADMIN_EMAILS || '').split(',')[0].trim() || 'support@recyclemydevice.co.uk',
 };
 
 // HTTP Status Codes

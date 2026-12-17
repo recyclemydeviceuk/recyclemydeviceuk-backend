@@ -1,5 +1,6 @@
 // Newsletter subscriptions management
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 
 // @desc    Get all newsletter subscriptions
 // @route   GET /api/admin/newsletters
@@ -18,7 +19,7 @@ const getAllNewsletters = async (req, res) => {
     const filter = {};
     if (status) filter.status = status;
     if (search) {
-      filter.email = { $regex: search, $options: 'i' };
+      filter.email = contains(search);
     }
     if (startDate && endDate) {
       filter.createdAt = {
@@ -28,7 +29,7 @@ const getAllNewsletters = async (req, res) => {
     }
 
     const newsletters = await Newsletter.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
 
@@ -211,7 +212,7 @@ const exportNewsletters = async (req, res) => {
     const filter = {};
     if (status) filter.status = status;
 
-    const newsletters = await Newsletter.find(filter).sort({ createdAt: -1 });
+    const newsletters = await Newsletter.find(filter).sort({ createdAt: -1, _id: -1 });
 
     // Convert to CSV
     let csv = 'Email,Status,Subscribed Date,Unsubscribed Date\n';

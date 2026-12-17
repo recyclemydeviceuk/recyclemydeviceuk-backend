@@ -10,20 +10,6 @@ const getAllReviews = async (req, res) => {
     const mongoose = require('mongoose');
 
     const recyclerId = new mongoose.Types.ObjectId(req.user.id || req.user._id);
-    console.log('Getting reviews for recycler:', recyclerId);
-    console.log('Recycler ID type:', typeof recyclerId, recyclerId.toString());
-    
-    // First, let's see ALL reviews in the database for debugging
-    const allReviews = await Review.find({ status: 'approved' });
-    console.log(`Total approved reviews in DB: ${allReviews.length}`);
-    if (allReviews.length > 0) {
-      console.log('Sample review recyclerIds:', allReviews.map(r => ({ 
-        id: r.recyclerId?.toString(), 
-        status: r.status,
-        customer: r.customerName 
-      })));
-    }
-    
     const page = parseInt(req.query.page) || PAGINATION.DEFAULT_PAGE;
     const limit = parseInt(req.query.limit) || PAGINATION.DEFAULT_LIMIT;
     const skip = (page - 1) * limit;
@@ -38,18 +24,16 @@ const getAllReviews = async (req, res) => {
 
     if (rating) filter.rating = parseInt(rating);
 
-    console.log('Review filter:', JSON.stringify(filter));
 
     const [reviews, total] = await Promise.all([
       Review.find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
-        .populate('orderId', 'orderNumber customerName customerEmail'),
+        .populate('orderId', 'orderNumber customerName customerEmail deviceName storage deviceCondition'),
       Review.countDocuments(filter),
     ]);
 
-    console.log(`Found ${reviews.length} reviews matching recyclerId, total: ${total}`);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -114,7 +98,6 @@ const getReviewStats = async (req, res) => {
 
     const recyclerId = new mongoose.Types.ObjectId(req.user.id || req.user._id);
 
-    console.log('Getting stats for recycler:', recyclerId);
 
     // Get rating distribution
     const ratingDistribution = await Review.aggregate([
@@ -165,7 +148,6 @@ const getReviewStats = async (req, res) => {
       createdAt: { $gte: thirtyDaysAgo },
     });
 
-    console.log('Stats result:', { averageRating, totalReviews, recentReviews });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -202,7 +184,7 @@ const getReviewsByRating = async (req, res) => {
       rating: parseInt(rating),
       status: 'approved',
     })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate('orderId', 'customerName')
       .select('rating comment createdAt');
@@ -235,7 +217,7 @@ const getRecentReviews = async (req, res) => {
       recyclerId,
       status: 'approved',
     })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate('orderId', 'customerName')
       .select('rating comment createdAt');
@@ -313,7 +295,7 @@ const getRatingBreakdown = async (req, res) => {
     const breakdown = await Review.aggregate([
       {
         $match: {
-          recyclerId: mongoose.Types.ObjectId(recyclerId),
+          recyclerId: new mongoose.Types.ObjectId(recyclerId),
           status: 'approved',
         },
       },

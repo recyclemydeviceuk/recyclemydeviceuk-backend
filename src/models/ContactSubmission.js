@@ -17,6 +17,10 @@ const contactSchema = new mongoose.Schema({
     type: String,
     trim: true,
   },
+  orderNumber: {
+    type: String,
+    trim: true,
+  },
   subject: {
     type: String,
     trim: true,

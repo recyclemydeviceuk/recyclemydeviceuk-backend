@@ -229,7 +229,7 @@ const getRecyclerStats = async (req, res) => {
     const earnings = await Order.aggregate([
       { 
         $match: { 
-          recyclerId: mongoose.Types.ObjectId(recyclerId),
+          recyclerId: new mongoose.Types.ObjectId(recyclerId),
           status: 'completed',
           paymentStatus: 'paid'
         } 
@@ -248,7 +248,7 @@ const getRecyclerStats = async (req, res) => {
     const ratingData = await Review.aggregate([
       {
         $match: {
-          recyclerId: mongoose.Types.ObjectId(recyclerId),
+          recyclerId: new mongoose.Types.ObjectId(recyclerId),
           status: 'approved',
         },
       },
@@ -296,7 +296,7 @@ const getActivityLog = async (req, res) => {
 
     // Get recent orders as activity
     const recentActivity = await Order.find({ recyclerId })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate('deviceId', 'name brand')
       .select('orderNumber status amount createdAt updatedAt');

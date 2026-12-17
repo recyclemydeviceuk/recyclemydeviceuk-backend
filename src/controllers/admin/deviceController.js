@@ -1,5 +1,6 @@
 // Device CRUD
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 
 // @desc    Get all devices
 // @route   GET /api/admin/devices
@@ -18,7 +19,7 @@ const getAllDevices = async (req, res) => {
     const filter = {};
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
+        { name: contains(search) },
       ];
     }
     if (brand) filter.brand = brand;
@@ -27,7 +28,7 @@ const getAllDevices = async (req, res) => {
 
     const devices = await Device.find(filter)
       .populate('brand', 'name')
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
 

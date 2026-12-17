@@ -79,6 +79,14 @@ const orderSchema = new mongoose.Schema({
   deviceNotes: {
     type: String,
   },
+  // The customer's answer to "have you sent your phone?" on the tracking page
+  customerSent: {
+    answer: {
+      type: String,
+      enum: ['yes', 'no'],
+    },
+    answeredAt: Date,
+  },
   // Pricing
   amount: {
     type: Number,
@@ -95,6 +103,19 @@ const orderSchema = new mongoose.Schema({
   },
   statusNotes: {
     type: String,
+  },
+  statusHistory: [{
+    _id: false,
+    status: String,
+    at: Date,
+    by: {
+      type: String,
+      enum: ['customer', 'recycler', 'admin'],
+    },
+  }],
+  // When the recycler first moved the order to a stage where they have the phone. Monthly accounts count this.
+  receivedAt: {
+    type: Date,
   },
   // Payment (dynamic - no enum validation, uses PaymentStatus collection)
   paymentStatus: {
@@ -142,5 +163,6 @@ orderSchema.index({ orderNumber: 1 });
 orderSchema.index({ customerEmail: 1 });
 orderSchema.index({ recyclerId: 1, status: 1 });
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ receivedAt: -1 });
 
 module.exports = mongoose.model('Order', orderSchema);

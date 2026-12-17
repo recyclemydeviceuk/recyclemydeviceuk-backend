@@ -8,10 +8,10 @@ const {
   getTopDevices,
   getPerformanceMetrics,
 } = require('../../controllers/recycler/dashboardController');
-const { protect, recyclerOnly } = require('../../middlewares/authMiddleware');
+const { validateRecyclerSession, requireRecycler } = require('../../middlewares/sessionMiddleware');
 
 // All routes require authentication and recycler role
-router.use(protect, recyclerOnly);
+router.use(validateRecyclerSession, requireRecycler);
 
 // Dashboard routes
 router.get('/stats', getDashboardStats);

@@ -33,7 +33,7 @@ const sendRecyclerOTP = async (req, res) => {
     if (!recycler) {
       // Not approved yet: point applicants at the step they are on
       const RecyclerApplication = require('../../models/RecyclerApplication');
-      const application = await RecyclerApplication.findOne({ email: normalizedEmail, status: 'pending' }).sort({ createdAt: -1 });
+      const application = await RecyclerApplication.findOne({ email: normalizedEmail, status: 'pending' }).sort({ createdAt: -1, _id: -1 });
 
       if (application && !application.emailVerified) {
         return rejectUnverifiedLogin(res, normalizedEmail, application.name);
@@ -96,7 +96,7 @@ const sendRecyclerOTP = async (req, res) => {
         subject: 'Your Recycler Login OTP - Recycle My Device',
         htmlBody: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1b981b;">Recycler Login Verification</h1>
+            <h1 style="color: #007a3f;">Recycler Login Verification</h1>
             
             <p style="font-size: 16px; line-height: 1.6;">
               Hello ${recycler.name},
@@ -106,8 +106,8 @@ const sendRecyclerOTP = async (req, res) => {
               Your One-Time Password (OTP) for recycler portal login is:
             </p>
 
-            <div style="background-color: #f0fdf4; border-left: 4px solid #1b981b; padding: 20px; margin: 20px 0; text-align: center;">
-              <h2 style="margin: 0; font-size: 36px; color: #1b981b; letter-spacing: 8px;">${otpCode}</h2>
+            <div style="background-color: #ffffff; border-left: 4px solid #00bf63; padding: 20px; margin: 20px 0; text-align: center;">
+              <h2 style="margin: 0; font-size: 36px; color: #007a3f; letter-spacing: 8px;">${otpCode}</h2>
             </div>
 
             <p style="font-size: 14px; color: #666;">
@@ -205,7 +205,7 @@ const verifyRecyclerOTP = async (req, res) => {
       email: normalizedEmail,
       type: 'recycler_login',
       verified: false,
-    }).sort({ createdAt: -1 });
+    }).sort({ createdAt: -1, _id: -1 });
 
     if (!otpRecord) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
@@ -418,7 +418,7 @@ const forgotPassword = async (req, res) => {
         subject: 'Password Reset Request',
         htmlBody: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1e3a8a;">Password Reset Request</h1>
+            <h1 style="color: #1a1d1f;">Password Reset Request</h1>
             
             <p style="font-size: 16px; line-height: 1.6;">
               Hello ${recycler.name},
@@ -429,7 +429,7 @@ const forgotPassword = async (req, res) => {
             </p>
 
             <div style="text-align: center; margin: 30px 0;">
-              <a href="${resetUrl}" style="background-color: #f59e0b; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
+              <a href="${resetUrl}" style="background-color: #00bf63; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
                 Reset Password
               </a>
             </div>
@@ -670,7 +670,7 @@ const getRecyclerStats = async (req, res) => {
     const earnings = await Order.aggregate([
       { 
         $match: { 
-          recyclerId: require('mongoose').Types.ObjectId(recyclerId),
+          recyclerId: new (require('mongoose').Types.ObjectId)(recyclerId),
           status: 'completed',
           paymentStatus: 'paid'
         } 

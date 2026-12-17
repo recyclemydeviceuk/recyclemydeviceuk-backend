@@ -1,8 +1,11 @@
 // Guest order placement (no authentication required)
 // Customers fill checkout form and place orders anonymously
 const { HTTP_STATUS } = require('../../config/constants');
+const { emailLayout, escapeHtml, paragraph } = require('../../services/email/layout');
 const { sendEmail } = require('../../services/email/brevoService');
+const { sendNewOrderToRecycler, sendOrderPlaced, sendPhonePosted } = require('../../services/email/orderEmails');
 const { generateOrderNumber } = require('../../utils/generateOTP');
+const { titleCase } = require('../../utils/titleCase');
 const { generateInvoicePDF } = require('../../utils/pdfGenerator');
 const { normalizeEmail } = require('../../services/emailCodes');
 const { useEmailProof } = require('../../services/customerEmailVerification');
@@ -59,7 +62,7 @@ const createOrder = async (req, res) => {
 
     // Verify recycler exists and is approved
     const recycler = await Recycler.findById(recyclerId);
-    if (!recycler || recycler.status !== 'approved') {
+    if (!recycler || recycler.status !== 'approved' || recycler.isActive === false) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         success: false,
         message: 'Invalid recycler selected',
@@ -108,6 +111,7 @@ const createOrder = async (req, res) => {
       postcode,
       status: 'pending',
       paymentStatus: 'pending',
+      statusHistory: [{ status: 'pending', at: new Date(), by: 'customer' }],
     });
 
     // Generate PDF invoice
@@ -137,130 +141,9 @@ const createOrder = async (req, res) => {
       // Continue without PDF if generation fails
     }
 
-    // Send order confirmation email to customer with PDF attachment
-    try {
-      const emailOptions = {
-        to: customerEmail,
-        subject: 'Thank You for Your Order! - Recycle My Device',
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; background-color: #f9fafb; padding: 0;">
-            <!-- Header -->
-            <div style="background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); padding: 40px 20px; text-align: center;">
-              <h1 style="color: white; margin: 0; font-size: 32px;">Thank You!</h1>
-              <p style="color: #e0e7ff; margin: 10px 0 0 0; font-size: 16px;">Your order has been received</p>
-            </div>
-
-            <!-- Main Content -->
-            <div style="background-color: white; padding: 40px 30px;">
-              <p style="font-size: 16px; color: #374151; margin-bottom: 20px;">Hello ${customerName},</p>
-              
-              <p style="font-size: 16px; color: #374151; line-height: 1.6; margin-bottom: 25px;">
-                Thank you for choosing Recycle My Device! We've received your order and are excited to help you recycle your device responsibly.
-              </p>
-
-              <!-- Order Summary Box -->
-              <div style="background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border-left: 4px solid #1e3a8a; padding: 25px; margin: 25px 0; border-radius: 8px;">
-                <h3 style="color: #1e3a8a; margin: 0 0 15px 0; font-size: 18px;">Order Details</h3>
-                <table style="width: 100%; border-collapse: collapse;">
-                  <tr>
-                    <td style="padding: 8px 0; color: #374151; font-weight: bold;">Order Number:</td>
-                    <td style="padding: 8px 0; color: #1e3a8a; font-weight: bold; text-align: right;">${orderNumber}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 8px 0; color: #374151;">Device:</td>
-                    <td style="padding: 8px 0; color: #374151; text-align: right;">${device.name}</td>
-                  </tr>
-                  <tr>
-                    <td style="padding: 8px 0; color: #374151;">Condition:</td>
-                    <td style="padding: 8px 0; color: #374151; text-align: right; text-transform: capitalize;">${deviceCondition}</td>
-                  </tr>
-                  ${storage ? `<tr>
-                    <td style="padding: 8px 0; color: #374151;">Storage:</td>
-                    <td style="padding: 8px 0; color: #374151; text-align: right;">${storage}</td>
-                  </tr>` : ''}
-                  ${network && network !== 'Unlocked' ? `<tr>
-                    <td style="padding: 8px 0; color: #374151;">Network:</td>
-                    <td style="padding: 8px 0; color: #374151; text-align: right;">${network}</td>
-                  </tr>` : ''}
-                  <tr>
-                    <td style="padding: 8px 0; color: #374151;">Postage:</td>
-                    <td style="padding: 8px 0; color: #374151; text-align: right;">${postageOption === 'send_pack' ? 'Send a Pack From Us' : 'Print Our Label'}</td>
-                  </tr>
-                  <tr style="border-top: 2px solid #1e3a8a;">
-                    <td style="padding: 12px 0 0 0; color: #1e3a8a; font-weight: bold; font-size: 18px;">Amount:</td>
-                    <td style="padding: 12px 0 0 0; color: #10b981; font-weight: bold; font-size: 20px; text-align: right;">£${amount}</td>
-                  </tr>
-                </table>
-              </div>
-
-              <!-- Invoice Attachment Notice -->
-              ${pdfBuffer ? `
-              <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 15px; margin: 20px 0; border-radius: 8px;">
-                <p style="color: #166534; font-size: 14px; margin: 0;">
-                  <strong>Invoice Attached:</strong> Your order invoice has been attached to this email for your records.
-                </p>
-              </div>
-              ` : ''}
-
-              <!-- What's Next Section -->
-              <div style="background-color: #f9fafb; padding: 25px; border-radius: 8px; margin: 25px 0;">
-                <h3 style="color: #1e3a8a; margin: 0 0 15px 0; font-size: 18px;">What Happens Next?</h3>
-                <div style="margin-bottom: 15px;">
-                  <div style="display: inline-block; width: 30px; height: 30px; background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; border-radius: 50%; text-align: center; line-height: 30px; font-weight: bold; margin-right: 10px;">1</div>
-                  <span style="color: #374151; font-size: 15px;">You'll receive a shipping label via email shortly</span>
-                </div>
-                <div style="margin-bottom: 15px;">
-                  <div style="display: inline-block; width: 30px; height: 30px; background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; border-radius: 50%; text-align: center; line-height: 30px; font-weight: bold; margin-right: 10px;">2</div>
-                  <span style="color: #374151; font-size: 15px;">Pack your device securely in the box</span>
-                </div>
-                <div style="margin-bottom: 15px;">
-                  <div style="display: inline-block; width: 30px; height: 30px; background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%); color: white; border-radius: 50%; text-align: center; line-height: 30px; font-weight: bold; margin-right: 10px;">3</div>
-                  <span style="color: #374151; font-size: 15px;">Ship your device using the provided label</span>
-                </div>
-                <div>
-                  <div style="display: inline-block; width: 30px; height: 30px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; border-radius: 50%; text-align: center; line-height: 30px; font-weight: bold; margin-right: 10px;">4</div>
-                  <span style="color: #374151; font-size: 15px;">Once received and verified, payment will be processed</span>
-                </div>
-              </div>
-
-              <!-- Track Order CTA -->
-              <div style="text-align: center; margin: 30px 0;">
-                <p style="color: #6b7280; font-size: 14px; margin-bottom: 15px;">
-                  Keep this order number for tracking: <strong style="color: #1e3a8a;">${orderNumber}</strong>
-                </p>
-              </div>
-            </div>
-
-            <!-- Footer -->
-            <div style="background-color: #f3f4f6; text-align: center; padding: 30px 20px;">
-              <p style="color: #6b7280; font-size: 14px; margin: 5px 0;">
-                Questions? We're here to help!
-              </p>
-              <p style="margin: 10px 0;">
-                <a href="mailto:support@recyclemydevice.com" style="color: #1e3a8a; text-decoration: none; font-weight: bold;">support@recyclemydevice.com</a>
-              </p>
-              <p style="color: #9ca3af; font-size: 13px; margin: 20px 0 5px 0;">
-                © ${new Date().getFullYear()} Recycle My Device. All rights reserved.
-              </p>
-            </div>
-          </div>
-        `,
-      };
-
-      // Attach PDF invoice if generated successfully
-      if (pdfBuffer) {
-        emailOptions.attachments = [{
-          filename: `Invoice-${orderNumber}.pdf`,
-          content: pdfBuffer,
-          contentType: 'application/pdf',
-        }];
-      }
-
-      await sendEmail(emailOptions);
-      console.log(`Order confirmation email${pdfBuffer ? ' with PDF invoice' : ''} sent to ${customerEmail}`);
-    } catch (emailError) {
-      console.error('Order confirmation email failed:', emailError);
-    }
+    // Not awaited, so the customer isn't kept waiting. Each one logs its own problem and never throws.
+    sendOrderPlaced(order, pdfBuffer);
+    sendNewOrderToRecycler(order, recycler);
 
     res.status(HTTP_STATUS.CREATED).json({
       success: true,
@@ -282,37 +165,112 @@ const createOrder = async (req, res) => {
   }
 };
 
+const ORDER_NUMBER = /^[A-Z0-9]{6}$/;
+const cleanOrderNumber = (value) => String(value || '').trim().replace(/^#/, '').toUpperCase();
+
+/**
+ * What anyone holding the order number may see. An order number is not proof of who is asking, so this never
+ * includes the customer's name, address, email or phone number.
+ */
+const trackingView = async (order) => {
+  const OrderStatus = require('../../models/OrderStatus');
+  const status = await OrderStatus.findOne({ name: order.status });
+
+  return {
+    orderNumber: order.orderNumber,
+    device: { name: order.deviceId?.name || order.deviceName, image: order.deviceId?.image || '' },
+    storage: order.storage,
+    network: order.network,
+    condition: titleCase(order.deviceCondition),
+    amount: order.amount,
+    postageOption: order.postageOption,
+    recycler: { name: order.recyclerId?.companyName || order.recyclerName, logo: order.recyclerId?.logo || '' },
+    status: {
+      name: order.status,
+      label: status?.label || order.status,
+      description: status?.description || '',
+      nextSteps: status?.nextSteps || '',
+    },
+    sent: order.customerSent?.answer ? { answer: order.customerSent.answer, at: order.customerSent.answeredAt } : null,
+    trackingNumber: order.trackingNumber || '',
+    canAnswer: order.status === 'pending',
+    placedAt: order.createdAt,
+    receivedAt: order.receivedAt || null,
+    completedAt: order.completedAt || null,
+  };
+};
+
+const findForTracking = (value) => {
+  const Order = require('../../models/Order');
+  const orderNumber = cleanOrderNumber(value);
+  if (!ORDER_NUMBER.test(orderNumber)) return null;
+  return Order.findOne({ orderNumber }).populate('deviceId', 'name image').populate('recyclerId', 'companyName logo email');
+};
+
+const ORDER_NOT_FOUND = {
+  success: false,
+  message: 'We can’t find that order number. It has 6 letters and numbers, and it’s in your order email.',
+};
+
 // @desc    Track order by order number
 // @route   GET /api/customer/orders/track/:orderNumber
 // @access  Public
 const trackOrder = async (req, res) => {
   try {
-    const Order = require('../../models/Order');
+    const order = await findForTracking(req.params.orderNumber);
+    if (!order) return res.status(HTTP_STATUS.NOT_FOUND).json(ORDER_NOT_FOUND);
 
-    const { orderNumber } = req.params;
-
-    const order = await Order.findOne({ orderNumber })
-      .populate('deviceId', 'name brand model image')
-      .populate('recyclerId', 'name companyName')
-      .select('-customerEmail -customerPhone');
-
-    if (!order) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Order not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: order,
-    });
+    res.status(HTTP_STATUS.OK).json({ success: true, data: await trackingView(order) });
   } catch (error) {
     console.error('Track Order Error:', error);
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       success: false,
       message: 'Failed to track order',
-      error: error.message,
+    });
+  }
+};
+
+// @desc    Customer says whether they have sent their phone
+// @route   POST /api/customer/orders/track/:orderNumber/sent
+// @access  Public
+const answerSent = async (req, res) => {
+  try {
+    const { answer } = req.body;
+    const trackingNumber = String(req.body.trackingNumber || '').trim().toUpperCase();
+
+    if (!['yes', 'no'].includes(answer)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false, message: 'Please choose yes or no' });
+    }
+    if (trackingNumber && !/^[A-Z0-9 -]{6,40}$/.test(trackingNumber)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        message: 'That tracking number doesn’t look right. It’s on your postage receipt.',
+      });
+    }
+
+    const order = await findForTracking(req.params.orderNumber);
+    if (!order) return res.status(HTTP_STATUS.NOT_FOUND).json(ORDER_NOT_FOUND);
+    if (order.status !== 'pending') {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        message: 'This order has already moved on, so you don’t need to tell us.',
+      });
+    }
+
+    const firstYes = answer === 'yes' && order.customerSent?.answer !== 'yes';
+    order.customerSent = { answer, answeredAt: new Date() };
+    if (answer === 'no') order.trackingNumber = undefined;
+    else if (trackingNumber) order.trackingNumber = trackingNumber;
+    await order.save();
+
+    if (firstYes && order.recyclerId?.email) sendPhonePosted(order, order.recyclerId); // never throws
+
+    res.status(HTTP_STATUS.OK).json({ success: true, data: await trackingView(order) });
+  } catch (error) {
+    console.error('Answer Sent Error:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      message: 'We couldn’t save your answer. Please try again.',
     });
   }
 };
@@ -388,16 +346,16 @@ const getPriceQuote = async (req, res) => {
     // Calculate price based on condition (simplified logic)
     let priceMultiplier = 1;
     switch (condition.toLowerCase()) {
-      case 'excellent':
+      case 'new':
         priceMultiplier = 1;
         break;
       case 'good':
         priceMultiplier = 0.85;
         break;
-      case 'fair':
+      case 'poor':
         priceMultiplier = 0.7;
         break;
-      case 'poor':
+      case 'broken':
         priceMultiplier = 0.5;
         break;
       default:
@@ -465,34 +423,21 @@ const cancelOrder = async (req, res) => {
     }
 
     order.status = 'cancelled';
+    order.statusHistory.push({ status: 'cancelled', at: new Date(), by: 'customer' });
     order.cancellationReason = reason || 'Customer requested cancellation';
     await order.save();
 
     // Send cancellation email
     try {
       await sendEmail({
-        to: email,
-        subject: 'Order Cancellation Confirmation',
-        htmlBody: `
-          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #ef4444;">Order Cancelled</h1>
-            
-            <p style="font-size: 16px;">Hello ${order.customerName},</p>
-            
-            <p style="font-size: 16px;">
-              Your order <strong>${orderNumber}</strong> has been cancelled as requested.
-            </p>
-
-            <p style="color: #666; font-size: 14px;">
-              If you have any questions, please contact us at support@recyclemydevice.com
-            </p>
-
-            <p style="color: #666; font-size: 14px;">
-              Best regards,<br>
-              <strong>Recycle My Device Team</strong>
-            </p>
-          </div>
-        `,
+        to: order.customerEmail,
+        subject: `Order ${orderNumber} is cancelled`,
+        html: emailLayout({
+          title: 'Your order is cancelled',
+          body:
+            paragraph(`Hello ${escapeHtml(order.customerName)},`) +
+            paragraph(`We’ve cancelled order <strong>${escapeHtml(orderNumber)}</strong>, as you asked.`),
+        }),
       });
     } catch (emailError) {
       console.error('Email sending failed:', emailError);
@@ -515,6 +460,7 @@ const cancelOrder = async (req, res) => {
 module.exports = {
   createOrder,
   trackOrder,
+  answerSent,
   verifyOrder,
   getPriceQuote,
   cancelOrder,

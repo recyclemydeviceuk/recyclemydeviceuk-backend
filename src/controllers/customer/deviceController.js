@@ -1,5 +1,6 @@
 // Browse devices
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 const Brand = require('../../models/Brand');
 
 // @desc    Get all devices (public)
@@ -19,12 +20,12 @@ const getAllDevices = async (req, res) => {
     const filter = { status: 'active' };
 
     if (search) {
-      filter.name = { $regex: search, $options: 'i' };
+      filter.name = contains(search);
     }
 
     // If brand name is provided, look up the brand ObjectId
     if (brand) {
-      const brandDoc = await Brand.findOne({ name: { $regex: brand, $options: 'i' } });
+      const brandDoc = await Brand.findOne({ name: contains(brand) });
       if (brandDoc) {
         filter.brand = brandDoc._id;
       } else {
@@ -129,10 +130,10 @@ const searchDevices = async (req, res) => {
 
     const devices = await Device.find({
       $or: [
-        { name: { $regex: query, $options: 'i' } },
-        { brand: { $regex: query, $options: 'i' } },
-        { model: { $regex: query, $options: 'i' } },
-        { category: { $regex: query, $options: 'i' } },
+        { name: contains(query) },
+        { brand: contains(query) },
+        { model: contains(query) },
+        { category: contains(query) },
       ],
       status: 'active',
     })
@@ -163,7 +164,7 @@ const getDevicesByBrand = async (req, res) => {
     const limit = parseInt(req.query.limit) || 20;
 
     const devices = await Device.find({ 
-      brand: { $regex: brand, $options: 'i' }, 
+      brand: contains(brand), 
       status: 'active' 
     })
       .sort({ name: 1 })

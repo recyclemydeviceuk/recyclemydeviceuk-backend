@@ -24,7 +24,7 @@ const getDashboardStats = async (req, res) => {
     const uniqueCustomers = await Order.distinct('customerEmail');
     const totalUsers = uniqueCustomers.length;
     
-    const totalRecyclers = await Recycler.countDocuments();
+    const totalRecyclers = await Recycler.countDocuments({ status: 'approved', isActive: { $ne: false } });
     const totalDevices = await Device.countDocuments();
 
     // Orders this month
@@ -59,32 +59,18 @@ const getDashboardStats = async (req, res) => {
 
     // Pending orders
     const pendingOrders = await Order.countDocuments({
-      status: { $in: ['pending', 'confirmed'] },
-    });
-
-    // Pending recyclers - check all recyclers first for debugging
-    const allRecyclers = await Recycler.find({}, 'status companyName');
-    console.log('Dashboard Stats Debug:');
-    console.log('Total Recyclers:', totalRecyclers);
-    console.log('All Recyclers with status:', allRecyclers.map(r => ({ name: r.companyName, status: r.status })));
-    
-    // Count pending recyclers
-    const pendingRecyclers = await Recycler.countDocuments({
       status: 'pending',
     });
-    console.log('Pending Recyclers Count:', pendingRecyclers);
-    
-    // Also try counting with different status values in case the field has different values
-    const statusCounts = await Recycler.aggregate([
-      { $group: { _id: '$status', count: { $sum: 1 } } }
-    ]);
-    console.log('Recycler Status Breakdown:', statusCounts);
+
+    // Recycler applications waiting for an answer
+    const RecyclerApplication = require('../../models/RecyclerApplication');
+    const pendingRecyclers = await RecyclerApplication.countDocuments({ status: 'pending' });
 
     // Recent orders
     const recentOrders = await Order.find()
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(5)
-      .populate('recyclerId', 'name')
+      .populate('recyclerId', 'companyName')
       .populate('deviceId', 'name')
       .select('orderNumber customerName customerEmail status amount createdAt');
 
@@ -92,16 +78,6 @@ const getDashboardStats = async (req, res) => {
     const ordersByStatus = await Order.aggregate([
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]);
-
-    console.log('📤 Sending response with overview:', {
-      totalOrders,
-      totalUsers,
-      totalRecyclers,
-      totalDevices,
-      totalRevenue,
-      pendingOrders,
-      pendingRecyclers,
-    });
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -151,20 +127,20 @@ const getRecentActivity = async (req, res) => {
 
     // Recent orders
     const recentOrders = await Order.find()
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .populate('deviceId', 'name')
       .select('orderNumber customerName customerEmail status createdAt');
 
     // Recent users
     const recentUsers = await User.find({ role: 'customer' })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .select('name email createdAt');
 
     // Recent recycler applications
     const recentRecyclers = await Recycler.find()
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .select('name email status createdAt');
 

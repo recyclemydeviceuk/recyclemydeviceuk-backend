@@ -98,7 +98,7 @@ const sendAdminOTP = async (req, res) => {
         subject: 'Your Admin Login OTP - Recycle My Device',
         htmlBody: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1e3a8a;">Admin Login Verification</h1>
+            <h1 style="color: #1a1d1f;">Admin Login Verification</h1>
             
             <p style="font-size: 16px; line-height: 1.6;">
               Hello Admin,
@@ -108,8 +108,8 @@ const sendAdminOTP = async (req, res) => {
               Your One-Time Password (OTP) for admin panel login is:
             </p>
 
-            <div style="background-color: #f0f4ff; border-left: 4px solid #1e3a8a; padding: 20px; margin: 20px 0; text-align: center;">
-              <h2 style="margin: 0; font-size: 36px; color: #1e3a8a; letter-spacing: 8px;">${otpCode}</h2>
+            <div style="background-color: #ffffff; border-left: 4px solid #00bf63; padding: 20px; margin: 20px 0; text-align: center;">
+              <h2 style="margin: 0; font-size: 36px; color: #1a1d1f; letter-spacing: 8px;">${otpCode}</h2>
             </div>
 
             <p style="font-size: 14px; color: #666;">
@@ -182,7 +182,7 @@ const verifyAdminOTP = async (req, res) => {
       email: normalizedEmail,
       type: 'admin_login',
       verified: false,
-    }).sort({ createdAt: -1 });
+    }).sort({ createdAt: -1, _id: -1 });
 
     if (!otpRecord) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({

@@ -1,5 +1,6 @@
 // Recycler approval/management
 const { HTTP_STATUS, PAGINATION, RECYCLER_STATUS } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 const { sendEmail } = require('../../services/email/brevoService');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -22,14 +23,14 @@ const getAllRecyclers = async (req, res) => {
     if (status) filter.status = status;
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
-        { companyName: { $regex: search, $options: 'i' } },
+        { name: contains(search) },
+        { email: contains(search) },
+        { companyName: contains(search) },
       ];
     }
 
     const recyclers = await Recycler.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit);
 
@@ -152,7 +153,7 @@ const approveRecycler = async (req, res) => {
               We are pleased to inform you that your application to become a recycler partner with <strong>Recycle My Device</strong> has been approved!
             </p>
 
-            <div style="background-color: #f0fdf4; border-left: 4px solid #10b981; padding: 15px; margin: 20px 0;">
+            <div style="background-color: #ffffff; border-left: 4px solid #10b981; padding: 15px; margin: 20px 0;">
               <h3 style="margin-top: 0; color: #047857;">Your Portal Access Details</h3>
               <p style="margin: 10px 0;"><strong>Email:</strong> ${recycler.email}</p>
               <p style="margin: 10px 0;"><strong>Password:</strong> ${generatedPassword}</p>
@@ -162,12 +163,12 @@ const approveRecycler = async (req, res) => {
             </div>
 
             <div style="text-align: center; margin: 30px 0;">
-              <a href="${portalUrl}" style="background-color: #f59e0b; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
+              <a href="${portalUrl}" style="background-color: #00bf63; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
                 Access Recycler Portal
               </a>
             </div>
 
-            <h3 style="color: #1e3a8a;">What's Next?</h3>
+            <h3 style="color: #1a1d1f;">What's Next?</h3>
             <ul style="line-height: 1.8;">
               <li>Login to your recycler portal using the credentials above</li>
               <li>Complete your profile and add banking details</li>
@@ -176,7 +177,7 @@ const approveRecycler = async (req, res) => {
             </ul>
 
             <p style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #666; font-size: 14px;">
-              If you have any questions, please contact us at <a href="mailto:support@recyclemydevice.com">support@recyclemydevice.com</a>
+              If you have any questions, please contact us at <a href="mailto:support@recyclemydevice.co.uk">support@recyclemydevice.co.uk</a>
             </p>
 
             <p style="color: #666; font-size: 14px;">
@@ -268,7 +269,7 @@ const rejectRecycler = async (req, res) => {
               <p style="margin: 0; font-size: 15px;">${reason}</p>
             </div>
 
-            <h3 style="color: #1e3a8a;">What Can You Do?</h3>
+            <h3 style="color: #1a1d1f;">What Can You Do?</h3>
             <ul style="line-height: 1.8;">
               <li>Review the reason for rejection carefully</li>
               <li>Address the mentioned issues or concerns</li>
@@ -277,7 +278,7 @@ const rejectRecycler = async (req, res) => {
             </ul>
 
             <p style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb; color: #666; font-size: 14px;">
-              If you have any questions or need further information, please contact us at <a href="mailto:support@recyclemydevice.com">support@recyclemydevice.com</a>
+              If you have any questions or need further information, please contact us at <a href="mailto:support@recyclemydevice.co.uk">support@recyclemydevice.co.uk</a>
             </p>
 
             <p style="color: #666; font-size: 14px;">
@@ -336,6 +337,7 @@ const suspendRecycler = async (req, res) => {
     recycler.suspensionReason = reason;
 
     await recycler.save();
+    await require('../../models/RecyclerSession').invalidateAllUserSessions(recycler._id); // signs them out now
 
     // Send suspension email
     try {
@@ -354,7 +356,7 @@ const suspendRecycler = async (req, res) => {
               <li>Orders and business operations are paused</li>
               <li>System access is disabled</li>
             </ul>
-            <p>If you believe this is an error or have questions, please contact support at <a href="mailto:support@recyclemydevice.com">support@recyclemydevice.com</a></p>
+            <p>If you believe this is an error or have questions, please contact support at <a href="mailto:support@recyclemydevice.co.uk">support@recyclemydevice.co.uk</a></p>
             <p style="color: #666; font-size: 14px; margin-top: 30px;">
               Best regards,<br>
               <strong>Recycle My Device Admin Team</strong>
@@ -418,7 +420,7 @@ const activateRecycler = async (req, res) => {
         subject: 'Account Activated - Welcome Back!',
         htmlBody: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h1 style="color: #1b981b;">Account Activated!</h1>
+            <h1 style="color: #007a3f;">Account Activated!</h1>
             <p>Dear ${recycler.name},</p>
             <p>Great news! Your recycler account has been activated and you can now access the system.</p>
             <p><strong>Reason:</strong> ${reason}</p>
@@ -520,57 +522,6 @@ const deleteRecycler = async (req, res) => {
   }
 };
 
-// @desc    Get recycler statistics
-// @route   GET /api/admin/recyclers/:id/stats
-// @access  Private/Admin
-const getRecyclerStats = async (req, res) => {
-  try {
-    const Order = require('../../models/Order');
-    const recyclerId = req.params.id;
-
-    const totalOrders = await Order.countDocuments({ recyclerId });
-    const completedOrders = await Order.countDocuments({
-      recyclerId,
-      status: 'completed',
-    });
-    const pendingOrders = await Order.countDocuments({
-      recyclerId,
-      status: { $in: ['pending', 'confirmed'] },
-    });
-
-    // Revenue calculation
-    const revenueResult = await Order.aggregate([
-      {
-        $match: {
-          recyclerId: require('mongoose').Types.ObjectId(recyclerId),
-          status: 'completed',
-        },
-      },
-      { $group: { _id: null, total: { $sum: '$price' } } },
-    ]);
-
-    const totalRevenue = revenueResult[0]?.total || 0;
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: {
-        totalOrders,
-        completedOrders,
-        pendingOrders,
-        totalRevenue,
-        completionRate: totalOrders > 0 ? (completedOrders / totalOrders) * 100 : 0,
-      },
-    });
-  } catch (error) {
-    console.error('Get Recycler Stats Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to fetch recycler statistics',
-      error: error.message,
-    });
-  }
-};
-
 // @desc    Toggle recycler active status
 // @route   PATCH /api/admin/recyclers/:id/toggle-active
 // @access  Private/Admin
@@ -615,6 +566,5 @@ module.exports = {
   activateRecycler,
   updateRecycler,
   deleteRecycler,
-  getRecyclerStats,
   toggleActiveStatus,
 };

@@ -1,5 +1,6 @@
 // Devices accepted
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 
 // @desc    Get all devices
 // @route   GET /api/recycler/devices
@@ -19,8 +20,8 @@ const getAllDevices = async (req, res) => {
 
     if (search) {
       filter.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } },
+        { name: contains(search) },
+        { category: contains(search) },
       ];
     }
 
@@ -31,7 +32,7 @@ const getAllDevices = async (req, res) => {
     const [devices, total] = await Promise.all([
       Device.find(filter)
         .populate('brand', 'name')
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .select('name brand category image storageOptions conditionOptions networkOptions specifications status'),
@@ -202,8 +203,8 @@ const searchDevices = async (req, res) => {
 
     const devices = await Device.find({
       $or: [
-        { name: { $regex: query, $options: 'i' } },
-        { category: { $regex: query, $options: 'i' } },
+        { name: contains(query) },
+        { category: contains(query) },
       ],
       status: 'active',
     })
@@ -249,7 +250,7 @@ const getDeviceStats = async (req, res) => {
     const mostProfitable = await Order.aggregate([
       {
         $match: {
-          recyclerId: mongoose.Types.ObjectId(recyclerId),
+          recyclerId: new mongoose.Types.ObjectId(recyclerId),
           status: 'completed',
         },
       },

@@ -29,18 +29,18 @@ module.exports = (data) => {
 </head>
 <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
   <div style="background-color: #f8f9fa; border-radius: 10px; padding: 30px; margin-bottom: 20px;">
-    <h1 style="color: #1b981b; margin-top: 0;">Verify your email address</h1>
+    <h1 style="color: #007a3f; margin-top: 0;">Verify your email address</h1>
 
     <p>${greeting}</p>
 
     <p>Thanks for applying to become a recycler partner with ${APP_CONFIG.NAME}. Enter this 6-digit code to verify your email address:</p>
 
-    <div style="background-color: #fff; border: 2px solid #1b981b; border-radius: 8px; padding: 20px; text-align: center; margin: 30px 0;">
-      <h2 style="color: #1b981b; font-size: 36px; letter-spacing: 10px; margin: 0;">${otp}</h2>
+    <div style="background-color: #fff; border: 2px solid #00bf63; border-radius: 8px; padding: 20px; text-align: center; margin: 30px 0;">
+      <h2 style="color: #007a3f; font-size: 36px; letter-spacing: 10px; margin: 0;">${otp}</h2>
     </div>
 
     <p><strong>This code expires in ${expiresInMinutes} minutes.</strong></p>
-    ${verifyUrl ? `<p>You can enter it on the <a href="${verifyUrl}" style="color: #1b981b;">verification page</a>.</p>` : ''}
+    ${verifyUrl ? `<p>You can enter it on the <a href="${verifyUrl}" style="color: #007a3f;">verification page</a>.</p>` : ''}
 
     <p>You need to verify your email before you can log in to the recycler portal. If you didn't apply, you can ignore this email.</p>
 

@@ -83,11 +83,11 @@ const contactLimiter = rateLimit({
 
 // Review submission limiter
 const reviewLimiter = rateLimit({
-  windowMs: 24 * 60 * 60 * 1000, // 24 hours
-  max: 10, // 10 reviews per day
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 20, // checking the order number counts as well as sending the review
   message: {
     success: false,
-    message: 'Too many review submissions, please try again tomorrow',
+    message: 'Too many tries. Please wait an hour and try again.',
   },
   standardHeaders: true,
   legacyHeaders: false,
@@ -146,8 +146,21 @@ const checkoutAttemptLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// Order tracking. Order numbers are short, so this stops anyone working through them.
+const trackingLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 40,
+  message: {
+    success: false,
+    message: 'Too many tries. Please wait 15 minutes and try again.',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 module.exports = {
   generalLimiter,
+  trackingLimiter,
   checkoutCodeLimiter,
   checkoutAttemptLimiter,
   verificationEmailLimiter,

@@ -33,6 +33,11 @@ const orderStatusSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  // The recycler has the phone at this stage. Used by tracking and the monthly accounts.
+  phoneReceived: {
+    type: Boolean,
+    default: false,
+  },
   isActive: {
     type: Boolean,
     default: true,

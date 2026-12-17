@@ -100,6 +100,8 @@ const recyclerSchema = new mongoose.Schema({
   },
 }, {
   timestamps: true,
+  // The password hash never leaves the server
+  toJSON: { transform: (doc, { password, ...rest }) => rest },
 });
 
 // Indexes

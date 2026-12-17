@@ -59,7 +59,7 @@ const submitApplication = async (req, res) => {
     const existingApplication = await RecyclerApplication.findOne({
       email: normalizedEmail,
       status: { $in: ['pending', 'approved'] }
-    }).sort({ createdAt: -1 });
+    }).sort({ createdAt: -1, _id: -1 });
 
     if (existingApplication && (existingApplication.status === 'approved' || existingApplication.emailVerified)) {
       return res.status(HTTP_STATUS.CONFLICT).json({

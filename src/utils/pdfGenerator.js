@@ -3,6 +3,8 @@ const PDFDocument = require('pdfkit');
 const fs = require('fs');
 const path = require('path');
 
+const { titleCase } = require('./titleCase');
+
 /**
  * Generate PDF invoice for an order
  * @param {object} orderData - Order data
@@ -26,18 +28,18 @@ const generateInvoicePDF = async (orderData) => {
       // Header - Company Logo & Info
       doc
         .fontSize(28)
-        .fillColor('#1e3a8a')
+        .fillColor('#1a1d1f')
         .text('Recycle My Device', 50, 50, { align: 'left' })
         .fontSize(10)
         .fillColor('#6b7280')
-        .text('Making the world greener, one device at a time', 50, 85)
+        .text('recyclemydevice.co.uk', 50, 85)
         .moveDown(0.5);
 
       // Invoice Title
       doc
-        .fontSize(24)
-        .fillColor('#1e3a8a')
-        .text('INVOICE', 400, 50, { align: 'right' })
+        .fontSize(16)
+        .fillColor('#1a1d1f')
+        .text('ORDER SUMMARY', 345, 55, { align: 'right' })
         .fontSize(10)
         .fillColor('#6b7280')
         .text(`Order #${orderData.orderNumber}`, 400, 80, { align: 'right' })
@@ -54,7 +56,7 @@ const generateInvoicePDF = async (orderData) => {
       // Customer Information Section
       doc
         .fontSize(12)
-        .fillColor('#1e3a8a')
+        .fillColor('#1a1d1f')
         .font('Helvetica-Bold')
         .text('CUSTOMER DETAILS', 50, 150);
 
@@ -75,7 +77,7 @@ const generateInvoicePDF = async (orderData) => {
       // Order Details Section
       doc
         .fontSize(12)
-        .fillColor('#1e3a8a')
+        .fillColor('#1a1d1f')
         .font('Helvetica-Bold')
         .text('ORDER DETAILS', 50, 280);
 
@@ -85,7 +87,7 @@ const generateInvoicePDF = async (orderData) => {
         .fontSize(10)
         .fillColor('#ffffff')
         .rect(50, tableTop, 495, 25)
-        .fillAndStroke('#1e3a8a', '#1e3a8a');
+        .fillAndStroke('#00bf63', '#00bf63');
 
       doc
         .fillColor('#ffffff')
@@ -101,13 +103,13 @@ const generateInvoicePDF = async (orderData) => {
         .font('Helvetica')
         .fillColor('#374151')
         .text(orderData.deviceName || 'Device', 60, rowTop, { width: 200 })
-        .text(orderData.deviceCondition || '-', 270, rowTop, { width: 100 })
+        .text(titleCase(orderData.deviceCondition) || '-', 270, rowTop, { width: 100 })
         .text(orderData.storage || '-', 380, rowTop, { width: 80 })
         .text(orderData.network && orderData.network !== 'Unlocked' ? orderData.network : 'Unlocked', 60, rowTop + 20, { width: 200 })
         .fillColor('#374151')
         .font('Helvetica')
-        .text(`Postage: ${orderData.postageOption === 'send_pack' ? 'Send a Pack From Us' : 'Print Our Label'}`, 60, rowTop + 35, { width: 300 })
-        .fillColor('#10b981')
+        .text(`Postage: ${orderData.postageOption === 'send_pack' ? 'Postage pack sent to you' : 'Print a free label'}`, 60, rowTop + 35, { width: 300 })
+        .fillColor('#00bf63')
         .font('Helvetica-Bold')
         .text(`£${parseFloat(orderData.amount || 0).toFixed(2)}`, 470, rowTop, { width: 65, align: 'right' });
 
@@ -127,27 +129,15 @@ const generateInvoicePDF = async (orderData) => {
         .font('Helvetica-Bold')
         .text('TOTAL AMOUNT:', 350, totalTop)
         .fontSize(16)
-        .fillColor('#10b981')
+        .fillColor('#00bf63')
         .text(`£${parseFloat(orderData.amount || 0).toFixed(2)}`, 450, totalTop, { width: 95, align: 'right' });
 
-      // Status Badge
       const statusTop = totalTop + 40;
-      const statusColor = orderData.status === 'completed' ? '#10b981' :
-                         orderData.status === 'processing' ? '#f59e0b' :
-                         orderData.paymentStatus === 'paid' ? '#3b82f6' : '#6b7280';
-
-      doc
-        .fontSize(10)
-        .fillColor(statusColor)
-        .font('Helvetica-Bold')
-        .text(`Status: ${(orderData.status || 'pending').toUpperCase()}`, 50, statusTop)
-        .fillColor(orderData.paymentStatus === 'paid' ? '#10b981' : '#f59e0b')
-        .text(`Payment: ${(orderData.paymentStatus || 'pending').toUpperCase()}`, 50, statusTop + 20);
 
       // Next Steps Section
       doc
         .fontSize(12)
-        .fillColor('#1e3a8a')
+        .fillColor('#1a1d1f')
         .font('Helvetica-Bold')
         .text('WHAT HAPPENS NEXT?', 50, statusTop + 60);
 
@@ -156,10 +146,10 @@ const generateInvoicePDF = async (orderData) => {
         .fontSize(10)
         .fillColor('#374151')
         .font('Helvetica')
-        .text('1. You will receive a shipping label via email shortly', 70, stepsTop)
-        .text('2. Pack your device securely in the box', 70, stepsTop + 20)
-        .text('3. Ship your device using the provided label', 70, stepsTop + 40)
-        .text('4. Once received and verified, payment will be processed', 70, stepsTop + 60);
+        .text('1. Back up your phone, sign out of your accounts, then reset it', 70, stepsTop)
+        .text('2. Pack it safely and post it to the recycler', 70, stepsTop + 20)
+        .text('3. Keep your postage receipt until you are paid', 70, stepsTop + 40)
+        .text(`4. Follow your order at recyclemydevice.co.uk/track-order with number ${orderData.orderNumber}`, 70, stepsTop + 60);
 
       // Footer
       const footerTop = 720;
@@ -174,7 +164,7 @@ const generateInvoicePDF = async (orderData) => {
         .fontSize(9)
         .fillColor('#9ca3af')
         .font('Helvetica')
-        .text('Questions? Contact us at support@recyclemydevice.com', 50, footerTop + 15, { align: 'center' })
+        .text('Questions? Contact us at support@recyclemydevice.co.uk', 50, footerTop + 15, { align: 'center' })
         .text(`© ${new Date().getFullYear()} Recycle My Device. All rights reserved.`, 50, footerTop + 30, { align: 'center' });
 
       // Finalize PDF

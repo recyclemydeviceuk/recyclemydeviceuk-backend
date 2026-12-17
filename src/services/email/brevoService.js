@@ -1,6 +1,8 @@
-// Brevo transactional email service
-// Env: BREVO_API_KEY, FROM_EMAIL_Brevo, FROM_NAME_Brevo
+// Sends every email, through Postmark when POSTMARK_SERVER_TOKEN is set and through Brevo when it is not.
+// Env for Brevo: BREVO_API_KEY, FROM_EMAIL_Brevo, FROM_NAME_Brevo
+// Env for Postmark: see postmark.js
 const logger = require('../../utils/logger');
+const postmark = require('./postmark');
 
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const REQUEST_TIMEOUT_MS = 15000;
@@ -18,7 +20,7 @@ const templates = {
   recyclerRejection: require('./templates/recyclerRejection'),
 };
 
-if (!process.env.BREVO_API_KEY || !process.env.FROM_EMAIL_Brevo) {
+if (!postmark.isOn() && (!process.env.BREVO_API_KEY || !process.env.FROM_EMAIL_Brevo)) {
   logger.warn('BREVO_API_KEY or FROM_EMAIL_Brevo is not set - emails will fail to send');
 }
 
@@ -48,7 +50,7 @@ const stripHtml = (html = '') =>
     .trim();
 
 /**
- * Send email via Brevo
+ * Send an email
  * Accepts both naming styles used in the codebase: html/text and htmlBody/textBody.
  * @param {object} options
  * @param {string|Array} options.to - Recipient email(s)
@@ -65,13 +67,19 @@ const sendEmail = async ({ to, subject, html, htmlBody, text, textBody, replyTo,
   const apiKey = (process.env.BREVO_API_KEY || '').trim();
 
   try {
-    if (!apiKey) {
-      throw new Error('BREVO_API_KEY is not set');
-    }
-
     const recipients = toRecipients(to);
     if (recipients.length === 0) {
       throw new Error('No recipient provided');
+    }
+
+    if (postmark.isOn()) {
+      const messageId = await postmark.send({ recipients, subject, html: htmlContent, text: textContent, replyTo, attachments });
+      logger.logEmail('sent', to, { subject, messageId });
+      return { success: true, messageId };
+    }
+
+    if (!apiKey) {
+      throw new Error('BREVO_API_KEY is not set');
     }
 
     const payload = {
@@ -124,7 +132,7 @@ const sendEmail = async ({ to, subject, html, htmlBody, text, textBody, replyTo,
       messageId: body.messageId,
     };
   } catch (error) {
-    logger.logError(error, { context: 'Brevo sendEmail', to, subject });
+    logger.logError(error, { context: 'sendEmail', to, subject });
     throw new Error(`Failed to send email: ${error.message}`);
   }
 };

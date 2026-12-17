@@ -38,8 +38,8 @@ const getPlatformMetrics = async (req, res) => {
       {
         $group: {
           _id: null,
-          totalRevenue: { $sum: '$price' },
-          avgOrderValue: { $avg: '$price' },
+          totalRevenue: { $sum: '$amount' },
+          avgOrderValue: { $avg: '$amount' },
         },
       },
     ]);
@@ -58,7 +58,7 @@ const getPlatformMetrics = async (req, res) => {
     // Top devices
     const topDevices = await Order.aggregate([
       { $match: { ...dateFilter } },
-      { $group: { _id: '$phone.model', count: { $sum: 1 } } },
+      { $group: { _id: '$deviceName', count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: 5 },
     ]);
@@ -70,7 +70,7 @@ const getPlatformMetrics = async (req, res) => {
         $group: {
           _id: '$recyclerId',
           orderCount: { $sum: 1 },
-          totalRevenue: { $sum: '$price' },
+          totalRevenue: { $sum: '$amount' },
         },
       },
       { $sort: { orderCount: -1 } },
@@ -84,6 +84,7 @@ const getPlatformMetrics = async (req, res) => {
         },
       },
       { $unwind: '$recycler' },
+      { $project: { 'recycler.password': 0, 'recycler.bankDetails': 0 } },
     ]);
 
     res.status(HTTP_STATUS.OK).json({
@@ -139,7 +140,7 @@ const getRecyclerMetrics = async (req, res) => {
     // Get all recyclers with complete details
     const recyclerFilter = {};
     if (status && status !== 'all') {
-      recyclerFilter.status = status === 'active' ? 'approved' : status;
+      recyclerFilter.status = status === 'active' ? 'approved' : { $ne: 'approved' };
     }
 
     const recyclers = await Recycler.find(recyclerFilter).lean();
@@ -148,28 +149,32 @@ const getRecyclerMetrics = async (req, res) => {
     const recyclerMetrics = await Promise.all(
       recyclers.map(async (recycler) => {
         // Get orders for this recycler
-        const orders = await Order.find({ 
+        const orders = await Order.find({
           recyclerId: recycler._id,
-          ...dateFilter 
-        });
+          ...dateFilter,
+        }).populate({ path: 'deviceId', select: 'brand', populate: { path: 'brand', select: 'name' } });
 
-        // Calculate revenue from all orders (not just completed)
-        const totalRevenue = orders.reduce((sum, o) => sum + (o.amount || 0), 0);
-        
-        // Count completed orders separately for device purchases
+        // Only completed orders have been bought and paid for
         const completedOrders = orders.filter(o => o.status === 'completed');
-        
-        // Use all orders for average price calculation
-        const avgDevicePrice = orders.length > 0 ? totalRevenue / orders.length : 0;
+        const totalRevenue = completedOrders.reduce((sum, o) => sum + (o.amount || 0), 0);
+        const avgDevicePrice = completedOrders.length > 0 ? totalRevenue / completedOrders.length : 0;
 
         // Get unique customers by email
         const uniqueCustomers = new Set(orders.map(o => o.customerEmail).filter(Boolean));
 
-        // Get brand distribution (simplified - would need device population)
-        const topBrands = ['Various Devices'];
+        // Brands customers sell to them most
+        const brandCounts = {};
+        orders.forEach(({ deviceId }) => {
+          const brand = deviceId?.brand?.name;
+          if (brand) brandCounts[brand] = (brandCounts[brand] || 0) + 1;
+        });
+        const topBrands = Object.keys(brandCounts).sort((a, b) => brandCounts[b] - brandCounts[a]).slice(0, 3);
 
-        // Calculate growth rate (mock for now - would need historical data)
-        const growthRate = Math.random() * 30 - 10; // -10% to +20%
+        // Orders in the last 30 days against the 30 days before. Null when there is nothing to compare with.
+        const daysAgo = (days) => Date.now() - days * 24 * 60 * 60 * 1000;
+        const recentOrders = orders.filter((o) => o.createdAt >= daysAgo(30)).length;
+        const earlierOrders = orders.filter((o) => o.createdAt >= daysAgo(60) && o.createdAt < daysAgo(30)).length;
+        const growthRate = earlierOrders > 0 ? ((recentOrders - earlierOrders) / earlierOrders) * 100 : null;
 
         // Get last purchase date
         const lastOrder = orders.length > 0 
@@ -190,14 +195,15 @@ const getRecyclerMetrics = async (req, res) => {
           contactPerson: recycler.name,
           email: recycler.email,
           phone: recycler.phone,
-          address: `${recycler.address || ''}, ${recycler.city || ''}, ${recycler.postcode || ''}`.trim(),
+          address: [recycler.address, recycler.city, recycler.postcode].filter(Boolean).join(', '),
           status: recycler.status === 'approved' ? 'active' : 'inactive',
           totalCustomers: uniqueCustomers.size,
-          totalDevicesPurchased: orders.length,
+          totalOrders: orders.length,
+          totalDevicesPurchased: completedOrders.length,
           totalPayout: Math.floor(totalRevenue),
           averageDevicePrice: Math.floor(avgDevicePrice),
           lastPurchaseDate: lastOrder ? lastOrder.createdAt : null,
-          growthRate: Math.round(growthRate * 10) / 10,
+          growthRate: growthRate === null ? null : Math.round(growthRate),
           rating: rating > 0 ? Math.round(rating * 10) / 10 : 0,
           reviewCount: reviews.length,
           topBrands,
@@ -216,7 +222,8 @@ const getRecyclerMetrics = async (req, res) => {
       const searchLower = search.toLowerCase();
       filteredMetrics = recyclerMetrics.filter(r => 
         r.companyName.toLowerCase().includes(searchLower) ||
-        r.contactPerson.toLowerCase().includes(searchLower)
+        r.contactPerson.toLowerCase().includes(searchLower) ||
+        r.email.toLowerCase().includes(searchLower)
       );
     }
 
@@ -226,11 +233,12 @@ const getRecyclerMetrics = async (req, res) => {
 
     // Calculate overall stats (from all metrics, not just current page)
     const totalRevenue = filteredMetrics.reduce((sum, r) => sum + r.totalPayout, 0);
-    const totalOrders = filteredMetrics.reduce((sum, r) => sum + r.totalDevicesPurchased, 0);
+    const totalOrders = filteredMetrics.reduce((sum, r) => sum + r.totalOrders, 0);
+    const devicesBought = filteredMetrics.reduce((sum, r) => sum + r.totalDevicesPurchased, 0);
     const totalCustomers = filteredMetrics.reduce((sum, r) => sum + r.totalCustomers, 0);
-    const avgRating = filteredMetrics.length > 0 
-      ? filteredMetrics.reduce((sum, r) => sum + r.rating, 0) / filteredMetrics.length 
-      : 0;
+    const reviewed = filteredMetrics.filter((r) => r.reviewCount > 0);
+    const avgRating = reviewed.length > 0 ? reviewed.reduce((sum, r) => sum + r.rating, 0) / reviewed.length : 0;
+    const topPerformer = [...filteredMetrics].sort((a, b) => b.totalPayout - a.totalPayout)[0];
 
     // Active vs inactive recyclers
     const activeRecyclers = await Recycler.countDocuments({ status: 'approved' });
@@ -244,8 +252,10 @@ const getRecyclerMetrics = async (req, res) => {
         overview: {
           totalRevenue: Math.floor(totalRevenue),
           totalOrders,
+          devicesBought,
           totalCustomers,
           averageRating: Math.round(avgRating * 10) / 10,
+          topPerformer: topPerformer?.totalPayout > 0 ? topPerformer.companyName : null,
         },
         recyclerStats: {
           active: activeRecyclers,
@@ -322,7 +332,7 @@ const getOrderTrends = async (req, res) => {
             $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] },
           },
           totalRevenue: {
-            $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$price', 0] },
+            $sum: { $cond: [{ $eq: ['$status', 'completed'] }, '$amount', 0] },
           },
         },
       },
@@ -378,7 +388,7 @@ const getDeviceMetrics = async (req, res) => {
       {
         $group: {
           _id: '$phone.brand',
-          avgPrice: { $avg: '$price' },
+          avgPrice: { $avg: '$amount' },
           count: { $sum: 1 },
         },
       },

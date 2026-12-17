@@ -10,10 +10,10 @@ const {
   respondToReview,
   getRatingBreakdown,
 } = require('../../controllers/recycler/reviewController');
-const { protect, recyclerOnly } = require('../../middlewares/authMiddleware');
+const { validateRecyclerSession, requireRecycler } = require('../../middlewares/sessionMiddleware');
 
 // All routes require authentication and recycler role
-router.use(protect, recyclerOnly);
+router.use(validateRecyclerSession, requireRecycler);
 
 // Review routes
 router.get('/', getAllReviews);

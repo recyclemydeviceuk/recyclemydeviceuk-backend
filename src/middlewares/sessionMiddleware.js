@@ -131,18 +131,7 @@ const validateRecyclerSession = async (req, res, next) => {
     }
 
     // Verify recycler ID matches
-    console.log('Session validation:', {
-      sessionRecyclerId: session.recyclerId?.toString(),
-      decodedId: decoded.id,
-      match: session.recyclerId?.toString() === decoded.id
-    });
-    
     if (session.recyclerId.toString() !== decoded.id) {
-      console.error('Session mismatch detected!', {
-        sessionRecyclerId: session.recyclerId?.toString(),
-        decodedId: decoded.id,
-        sessionToken: decoded.sessionToken
-      });
       return res.status(HTTP_STATUS.UNAUTHORIZED).json({
         success: false,
         message: 'Session mismatch',

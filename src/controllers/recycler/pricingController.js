@@ -22,7 +22,7 @@ const getAllPricing = async (req, res) => {
     const [pricing, total] = await Promise.all([
       RecyclerDevicePricing.find(filter)
         .populate('deviceId', 'name brand category image storageOptions conditionOptions')
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit),
       RecyclerDevicePricing.countDocuments(filter),

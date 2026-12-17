@@ -22,11 +22,10 @@ const getPreferences = async (req, res) => {
           '1TB': true,
         },
         enabledConditions: {
-          'Like New': true,
+          'New': true,
           'Good': true,
-          'Fair': true,
           'Poor': true,
-          'Faulty': true,
+          'Broken': true,
         },
         selectedDevices: [],
       });
@@ -74,11 +73,10 @@ const updatePreferences = async (req, res) => {
           '1TB': true,
         },
         enabledConditions: enabledConditions || {
-          'Like New': true,
+          'New': true,
           'Good': true,
-          'Fair': true,
           'Poor': true,
-          'Faulty': true,
+          'Broken': true,
         },
         selectedDevices: selectedDevices || [],
       });

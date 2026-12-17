@@ -1,5 +1,6 @@
 // View blogs
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { contains } = require('../../utils/search');
 
 // @desc    Get all published blog posts
 // @route   GET /api/customer/blogs
@@ -9,7 +10,7 @@ const getAllBlogs = async (req, res) => {
     const Blog = require('../../models/Blog');
 
     const page = parseInt(req.query.page) || PAGINATION.DEFAULT_PAGE;
-    const limit = parseInt(req.query.limit) || PAGINATION.DEFAULT_LIMIT;
+    const limit = Math.min(parseInt(req.query.limit) || PAGINATION.DEFAULT_LIMIT, 500);
     const skip = (page - 1) * limit;
 
     const { category, search } = req.query;
@@ -21,9 +22,9 @@ const getAllBlogs = async (req, res) => {
 
     if (search) {
       filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
-        { excerpt: { $regex: search, $options: 'i' } },
+        { title: contains(search) },
+        { content: contains(search) },
+        { excerpt: contains(search) },
       ];
     }
 
@@ -32,7 +33,7 @@ const getAllBlogs = async (req, res) => {
         .sort({ publishedAt: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .select('title slug excerpt image category author publishedAt readTime'),
+        .select('title slug excerpt image imageAlt category author featured publishedAt updatedAt readTime'),
       Blog.countDocuments(filter),
     ]);
 
@@ -98,9 +99,10 @@ const getBlogById = async (req, res) => {
       });
     }
 
-    // Increment views
-    blog.views = (blog.views || 0) + 1;
-    await blog.save();
+    // The website build and search engines ask with ?count=no, so only readers are counted
+    if (req.query.count !== 'no') {
+      await Blog.updateOne({ _id: blog._id }, { $inc: { views: 1 } }, { timestamps: false });
+    }
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -130,7 +132,7 @@ const getFeaturedBlogs = async (req, res) => {
     })
       .sort({ publishedAt: -1 })
       .limit(limit)
-      .select('title excerpt image category author publishedAt readTime');
+      .select('title slug excerpt image imageAlt category author publishedAt readTime');
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -157,7 +159,7 @@ const getRecentBlogs = async (req, res) => {
     const blogs = await Blog.find({ status: 'published' })
       .sort({ publishedAt: -1, createdAt: -1 })
       .limit(limit)
-      .select('title excerpt image category publishedAt');
+      .select('title slug excerpt image imageAlt category publishedAt');
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -188,7 +190,7 @@ const getBlogsByCategory = async (req, res) => {
     })
       .sort({ publishedAt: -1 })
       .limit(limit)
-      .select('title excerpt image author publishedAt readTime');
+      .select('title slug excerpt image imageAlt author publishedAt readTime');
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -244,9 +246,9 @@ const searchBlogs = async (req, res) => {
 
     const blogs = await Blog.find({
       $or: [
-        { title: { $regex: query, $options: 'i' } },
-        { content: { $regex: query, $options: 'i' } },
-        { excerpt: { $regex: query, $options: 'i' } },
+        { title: contains(query) },
+        { content: contains(query) },
+        { excerpt: contains(query) },
         { tags: { $in: [new RegExp(query, 'i')] } },
       ],
       status: 'published',

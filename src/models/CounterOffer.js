@@ -105,4 +105,9 @@ counterOfferSchema.virtual('isExpired').get(function() {
   return this.expiresAt < new Date() && this.status === 'pending';
 });
 
+/** Offers the customer never answered stop counting once their 7 days are up. */
+counterOfferSchema.statics.expireOld = function (filter = {}) {
+  return this.updateMany({ ...filter, status: 'pending', expiresAt: { $lt: new Date() } }, { status: 'expired' });
+};
+
 module.exports = mongoose.model('CounterOffer', counterOfferSchema);

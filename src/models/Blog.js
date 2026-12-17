@@ -1,15 +1,15 @@
 // Blog posts schema
 const mongoose = require('mongoose');
 
-// Helper function to create URL-friendly slug
-const createSlug = (str) => {
-  return str
+// "iPhone 15: What's it Worth?" becomes "iphone-15-whats-it-worth"
+const createSlug = (text) =>
+  String(text)
     .toLowerCase()
     .trim()
+    .replace(/&/g, ' and ')
     .replace(/[^\w\s-]/g, '')
     .replace(/[\s_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
-};
 
 const blogSchema = new mongoose.Schema({
   title: {
@@ -32,6 +32,27 @@ const blogSchema = new mongoose.Schema({
   },
   image: {
     type: String,
+  },
+  // What the picture shows, for screen readers and Google Images
+  imageAlt: {
+    type: String,
+    trim: true,
+  },
+  // What Google shows. Empty means the title and the excerpt are used.
+  metaTitle: {
+    type: String,
+    trim: true,
+    maxlength: [120, 'The Google title must be 120 characters or fewer'],
+  },
+  metaDescription: {
+    type: String,
+    trim: true,
+    maxlength: [320, 'The Google description must be 320 characters or fewer'],
+  },
+  // The search the article is written for. Only used by the checklist in the editor.
+  focusKeyword: {
+    type: String,
+    trim: true,
   },
   category: {
     type: String,
@@ -72,23 +93,15 @@ blogSchema.index({ title: 'text', content: 'text', excerpt: 'text' });
 blogSchema.index({ slug: 1 });
 blogSchema.index({ status: 1, publishedAt: -1 });
 
-// Pre-save middleware to auto-generate slug if not provided
-blogSchema.pre('save', async function(next) {
-  if (!this.slug && this.title) {
-    let baseSlug = createSlug(this.title);
-    let slug = baseSlug;
-    let counter = 1;
-    
-    // Check for existing slugs and append counter if needed
-    const Blog = mongoose.model('Blog');
-    while (await Blog.exists({ slug, _id: { $ne: this._id } })) {
-      slug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-    
-    this.slug = slug;
+// The web address. It is made from the title when the writer leaves it empty.
+blogSchema.pre('save', async function () {
+  if (this.slug && !this.isModified('slug')) return;
+  const base = createSlug(this.slug || this.title) || 'article';
+  let slug = base;
+  for (let number = 2; await this.constructor.exists({ slug, _id: { $ne: this._id } }); number += 1) {
+    slug = `${base}-${number}`;
   }
-  next();
+  this.slug = slug;
 });
 
 module.exports = mongoose.model('Blog', blogSchema);

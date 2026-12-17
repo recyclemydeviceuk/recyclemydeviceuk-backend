@@ -47,7 +47,7 @@ const getDashboardStats = async (req, res) => {
       {
         $match: {
           recyclerId: new mongoose.Types.ObjectId(recyclerId),
-          status: { $in: ['pending', 'processing'] },
+          status: { $nin: ['completed', 'cancelled'] },
         },
       },
       {
@@ -80,14 +80,14 @@ const getDashboardStats = async (req, res) => {
     const averageRating = ratingData.length > 0 ? ratingData[0].averageRating : 0;
     const totalReviews = ratingData.length > 0 ? ratingData[0].totalReviews : 0;
 
-    // Get recent orders (last 7 days)
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-
-    const recentOrders = await Order.countDocuments({
-      recyclerId,
-      createdAt: { $gte: sevenDaysAgo },
-    });
+    // This month against last month
+    const now = new Date();
+    const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const [ordersThisMonth, ordersLastMonth] = await Promise.all([
+      Order.countDocuments({ recyclerId, createdAt: { $gte: thisMonth } }),
+      Order.countDocuments({ recyclerId, createdAt: { $gte: lastMonth, $lt: thisMonth } }),
+    ]);
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
@@ -98,10 +98,13 @@ const getDashboardStats = async (req, res) => {
           processing,
           completed,
           cancelled,
-          recent: recentOrders,
+          active: totalOrders - completed - cancelled,
+          thisMonth: ordersThisMonth,
+          lastMonth: ordersLastMonth,
         },
         revenue: {
           total: totalRevenue,
+          average: completed > 0 ? totalRevenue / completed : 0,
           pending: pendingRevenue,
         },
         rating: {
@@ -131,10 +134,10 @@ const getRecentOrders = async (req, res) => {
     const limit = parseInt(req.query.limit) || 5;
 
     const orders = await Order.find({ recyclerId })
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
-      .populate('deviceId', 'name brand model')
-      .select('orderNumber customerName customerEmail status amount deviceCondition createdAt');
+      .populate('deviceId', 'name image')
+      .select('orderNumber customerName status amount deviceName deviceCondition storage customerSent createdAt');
 
     res.status(HTTP_STATUS.OK).json({
       success: true,

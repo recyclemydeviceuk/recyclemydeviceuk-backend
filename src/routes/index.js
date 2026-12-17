@@ -8,6 +8,7 @@ const adminAuthRoutes = require('./auth/adminAuth');
 const recyclerAuthRoutes = require('./auth/recyclerAuth');
 
 // Import admin routes
+const adminAccountsRoutes = require('./admin/accounts');
 const adminContactRoutes = require('./admin/contact');
 const adminContentRoutes = require('./admin/content');
 const adminCustomerRoutes = require('./admin/customers');
@@ -32,6 +33,7 @@ const customerRecyclerApplicationRoutes = require('./customer/recyclerApplicatio
 const customerReviewRoutes = require('./customer/reviews');
 
 // Import recycler routes
+const recyclerAccountsRoutes = require('./recycler/accounts');
 const recyclerDashboardRoutes = require('./recycler/dashboard');
 const recyclerDeviceRoutes = require('./recycler/devices');
 const recyclerDeviceConfigRoutes = require('./recycler/deviceConfig');
@@ -49,6 +51,7 @@ router.use('/auth/admin', adminAuthRoutes);
 router.use('/auth/recycler', recyclerAuthRoutes);
 
 // Admin routes (all protected with session validation)
+router.use('/admin/accounts', validateAdminSession, requireAdmin, adminAccountsRoutes);
 router.use('/admin/contacts', validateAdminSession, requireAdmin, adminContactRoutes);
 router.use('/admin/content', validateAdminSession, requireAdmin, adminContentRoutes);
 router.use('/admin/customers', validateAdminSession, requireAdmin, adminCustomerRoutes);
@@ -73,6 +76,7 @@ router.use('/customer/recycler-applications', customerRecyclerApplicationRoutes)
 router.use('/customer/reviews', customerReviewRoutes);
 
 // Recycler routes (protected)
+router.use('/recycler/accounts', recyclerAccountsRoutes);
 router.use('/recycler/dashboard', recyclerDashboardRoutes);
 router.use('/recycler/devices', recyclerDeviceRoutes);
 router.use('/recycler/device-config', recyclerDeviceConfigRoutes);

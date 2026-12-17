@@ -1,411 +1,150 @@
-// Blog/FAQ management
-const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
-const { uploadToS3, deleteFromS3 } = require('../../config/aws');
+// Articles and FAQs. Signed-in admins only, see routes/index.js.
+const Blog = require('../../models/Blog');
+const FAQ = require('../../models/FAQ');
+const { HTTP_STATUS } = require('../../config/constants');
+const { cleanArticle, excerptFrom, minutesToRead } = require('../../services/articleService');
+const { RequestError, route } = require('../../utils/respond');
+const { contains } = require('../../utils/search');
 
-// ===== BLOG MANAGEMENT =====
+const pick = (body, fields) => Object.fromEntries(fields.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
 
-// @desc    Get all blog posts
-// @route   GET /api/admin/blog
-// @access  Private/Admin
-const getAllBlogs = async (req, res) => {
-  try {
-    const Blog = require('../../models/Blog');
-
-    const page = parseInt(req.query.page) || PAGINATION.DEFAULT_PAGE;
-    const limit = parseInt(req.query.limit) || PAGINATION.DEFAULT_LIMIT;
-    const skip = (page - 1) * limit;
-
-    const { status, category, search } = req.query;
-
-    const filter = {};
-    if (status) filter.status = status;
-    if (category) filter.category = category;
-    if (search) {
-      filter.$or = [
-        { title: { $regex: search, $options: 'i' } },
-        { content: { $regex: search, $options: 'i' } },
-      ];
-    }
-
-    const blogs = await Blog.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('author', 'name email');
-
-    const total = await Blog.countDocuments(filter);
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: blogs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
-    });
-  } catch (error) {
-    console.error('Get All Blogs Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to fetch blog posts',
-      error: error.message,
-    });
-  }
+const paging = ({ page, limit }, fallback) => {
+  const size = Math.min(Math.max(parseInt(limit, 10) || fallback, 1), 500);
+  const current = Math.max(parseInt(page, 10) || 1, 1);
+  return { page: current, limit: size, skip: (current - 1) * size };
 };
 
-// @desc    Get blog post by ID
-// @route   GET /api/admin/blog/:id
-// @access  Private/Admin
-const getBlogById = async (req, res) => {
-  try {
-    const Blog = require('../../models/Blog');
+// ===== ARTICLES =====
 
-    const blog = await Blog.findById(req.params.id)
-      .populate('author', 'name email');
+const ARTICLE_FIELDS = [
+  'title', 'slug', 'excerpt', 'content', 'image', 'imageAlt', 'category', 'tags', 'author', 'status', 'featured',
+  'metaTitle', 'metaDescription', 'focusKeyword',
+];
 
-    if (!blog) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Blog post not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: blog,
-    });
-  } catch (error) {
-    console.error('Get Blog By ID Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to fetch blog post',
-      error: error.message,
-    });
-  }
+const findArticle = async (id) => {
+  const article = await Blog.findById(id);
+  if (!article) throw new RequestError('We can’t find that article', HTTP_STATUS.NOT_FOUND);
+  return article;
 };
 
-// @desc    Create blog post
-// @route   POST /api/admin/content/blogs
-// @access  Private/Admin
-const createBlog = async (req, res) => {
-  try {
-    const Blog = require('../../models/Blog');
+const saveArticle = async (article, body) => {
+  const data = pick(body, ARTICLE_FIELDS);
+  // Google and anyone who shared the link know the address once an article has been live
+  if (article.publishedAt) delete data.slug;
+  if (data.content !== undefined) data.content = cleanArticle(data.content);
+  if (data.tags) data.tags = [...new Set(data.tags.map((tag) => String(tag).trim().replace(/^#/, '')).filter(Boolean))];
 
-    // Handle image upload if present
-    if (req.file) {
-      const uploadResult = await uploadToS3(req.file, 'blog-images');
-      req.body.image = uploadResult.url;
-    }
-
-    // Don't override author if provided, otherwise use default
-    if (!req.body.author) {
-      req.body.author = 'Recycle My Device Team';
-    }
-
-    const blog = await Blog.create(req.body);
-
-    res.status(HTTP_STATUS.CREATED).json({
-      success: true,
-      message: 'Blog post created successfully',
-      data: blog,
-    });
-  } catch (error) {
-    console.error('Create Blog Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to create blog post',
-      error: error.message,
-    });
-  }
+  article.set(data);
+  if (!article.author) article.author = 'Recycle My Device Team';
+  if (!article.excerpt) article.excerpt = excerptFrom(article.content);
+  article.readTime = minutesToRead(article.content);
+  if (article.status === 'published' && !article.publishedAt) article.publishedAt = new Date();
+  return article.save();
 };
 
-// @desc    Update blog post
-// @route   PUT /api/admin/content/blogs/:id
-// @access  Private/Admin
-const updateBlog = async (req, res) => {
-  try {
-    const Blog = require('../../models/Blog');
+const getAllBlogs = route(async (req) => {
+  const { status, category, search } = req.query;
+  const { page, limit, skip } = paging(req.query, 10);
+  const filter = {
+    ...(status && { status }),
+    ...(category && { category }),
+    ...(search && { $or: [{ title: contains(search) }, { content: contains(search) }] }),
+  };
+  const [data, total, byStatus] = await Promise.all([
+    Blog.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).select('-content'),
+    Blog.countDocuments(filter),
+    Blog.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+  ]);
+  const count = (name) => byStatus.find(({ _id }) => _id === name)?.count || 0;
+  return {
+    data,
+    stats: {
+      total: byStatus.reduce((sum, row) => sum + row.count, 0),
+      published: count('published'),
+      draft: count('draft'),
+      archived: count('archived'),
+    },
+    pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+  };
+}, 'Failed to load the articles');
 
-    // Handle image upload if present
-    if (req.file) {
-      const uploadResult = await uploadToS3(req.file, 'blog-images');
-      req.body.image = uploadResult.url;
-    }
+const getBlogById = route(async (req) => ({ data: await findArticle(req.params.id) }), 'Failed to load the article');
 
-    const blog = await Blog.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
+const createBlog = route(async (req) => ({
+  status: HTTP_STATUS.CREATED,
+  data: await saveArticle(new Blog(), req.body),
+}), 'Failed to save the article');
 
-    if (!blog) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Blog post not found',
-      });
-    }
+const updateBlog = route(async (req) => ({
+  data: await saveArticle(await findArticle(req.params.id), req.body),
+}), 'Failed to save the article');
 
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Blog post updated successfully',
-      data: blog,
-    });
-  } catch (error) {
-    console.error('Update Blog Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to update blog post',
-      error: error.message,
-    });
-  }
+const deleteBlog = route(async (req) => {
+  await (await findArticle(req.params.id)).deleteOne();
+  return { message: 'Deleted' };
+}, 'Failed to delete the article');
+
+// ===== FAQS =====
+
+const FAQ_FIELDS = ['question', 'answer', 'category', 'order', 'status'];
+
+const getAllFAQs = route(async (req) => {
+  const { category, search, status } = req.query;
+  const { page, limit, skip } = paging(req.query, 500); // there are few enough to show them all
+  const filter = {
+    ...(status && { status }),
+    ...(category && { category }),
+    ...(search && { $or: [{ question: contains(search) }, { answer: contains(search) }] }),
+  };
+  const [data, total] = await Promise.all([
+    FAQ.find(filter).sort({ order: 1, createdAt: 1 }).skip(skip).limit(limit),
+    FAQ.countDocuments(filter),
+  ]);
+  return { data, pagination: { page, limit, total, pages: Math.ceil(total / limit) } };
+}, 'Failed to load the FAQs');
+
+const findFaq = async (id) => {
+  const faq = await FAQ.findById(id);
+  if (!faq) throw new RequestError('We can’t find that question', HTTP_STATUS.NOT_FOUND);
+  return faq;
 };
 
-// @desc    Delete blog post
-// @route   DELETE /api/admin/blog/:id
-// @access  Private/Admin
-const deleteBlog = async (req, res) => {
-  try {
-    const Blog = require('../../models/Blog');
+const getFAQById = route(async (req) => ({ data: await findFaq(req.params.id) }), 'Failed to load the question');
 
-    const blog = await Blog.findByIdAndDelete(req.params.id);
+const createFAQ = route(async (req) => {
+  const last = await FAQ.findOne().sort({ order: -1 }).select('order');
+  return {
+    status: HTTP_STATUS.CREATED,
+    data: await FAQ.create({ order: (last?.order || 0) + 1, ...pick(req.body, FAQ_FIELDS) }),
+  };
+}, 'Failed to save the question');
 
-    if (!blog) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Blog post not found',
-      });
-    }
+const updateFAQ = route(async (req) => {
+  const faq = await findFaq(req.params.id);
+  faq.set(pick(req.body, FAQ_FIELDS));
+  return { data: await faq.save() };
+}, 'Failed to save the question');
 
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Blog post deleted successfully',
-    });
-  } catch (error) {
-    console.error('Delete Blog Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to delete blog post',
-      error: error.message,
-    });
-  }
-};
+const deleteFAQ = route(async (req) => {
+  await (await findFaq(req.params.id)).deleteOne();
+  return { message: 'Deleted' };
+}, 'Failed to delete the question');
 
-// ===== FAQ MANAGEMENT =====
-
-// @desc    Get all FAQs
-// @route   GET /api/admin/faq
-// @access  Private/Admin
-const getAllFAQs = async (req, res) => {
-  try {
-    const FAQ = require('../../models/FAQ');
-
-    const page = parseInt(req.query.page) || PAGINATION.DEFAULT_PAGE;
-    const limit = parseInt(req.query.limit) || PAGINATION.DEFAULT_LIMIT;
-    const skip = (page - 1) * limit;
-
-    const { category, search } = req.query;
-
-    const filter = {};
-    if (category) filter.category = category;
-    if (search) {
-      filter.$or = [
-        { question: { $regex: search, $options: 'i' } },
-        { answer: { $regex: search, $options: 'i' } },
-      ];
-    }
-
-    const faqs = await FAQ.find(filter)
-      .sort({ order: 1, createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
-
-    const total = await FAQ.countDocuments(filter);
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: faqs,
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit),
-      },
-    });
-  } catch (error) {
-    console.error('Get All FAQs Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to fetch FAQs',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Get FAQ by ID
-// @route   GET /api/admin/faq/:id
-// @access  Private/Admin
-const getFAQById = async (req, res) => {
-  try {
-    const FAQ = require('../../models/FAQ');
-
-    const faq = await FAQ.findById(req.params.id);
-
-    if (!faq) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'FAQ not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      data: faq,
-    });
-  } catch (error) {
-    console.error('Get FAQ By ID Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to fetch FAQ',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Create FAQ
-// @route   POST /api/admin/faq
-// @access  Private/Admin
-const createFAQ = async (req, res) => {
-  try {
-    const FAQ = require('../../models/FAQ');
-
-    const faq = await FAQ.create(req.body);
-
-    res.status(HTTP_STATUS.CREATED).json({
-      success: true,
-      message: 'FAQ created successfully',
-      data: faq,
-    });
-  } catch (error) {
-    console.error('Create FAQ Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to create FAQ',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Update FAQ
-// @route   PUT /api/admin/faq/:id
-// @access  Private/Admin
-const updateFAQ = async (req, res) => {
-  try {
-    const FAQ = require('../../models/FAQ');
-
-    const faq = await FAQ.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
-
-    if (!faq) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'FAQ not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'FAQ updated successfully',
-      data: faq,
-    });
-  } catch (error) {
-    console.error('Update FAQ Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to update FAQ',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Delete FAQ
-// @route   DELETE /api/admin/faq/:id
-// @access  Private/Admin
-const deleteFAQ = async (req, res) => {
-  try {
-    const FAQ = require('../../models/FAQ');
-
-    const faq = await FAQ.findByIdAndDelete(req.params.id);
-
-    if (!faq) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'FAQ not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'FAQ deleted successfully',
-    });
-  } catch (error) {
-    console.error('Delete FAQ Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to delete FAQ',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Reorder FAQs
-// @route   PATCH /api/admin/faq/reorder
-// @access  Private/Admin
-const reorderFAQs = async (req, res) => {
-  try {
-    const FAQ = require('../../models/FAQ');
-    const { faqOrders } = req.body; // [{ id, order }]
-
-    if (!faqOrders || !Array.isArray(faqOrders)) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        success: false,
-        message: 'FAQ orders array is required',
-      });
-    }
-
-    // Update orders
-    const updatePromises = faqOrders.map(({ id, order }) =>
-      FAQ.findByIdAndUpdate(id, { order })
-    );
-
-    await Promise.all(updatePromises);
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'FAQs reordered successfully',
-    });
-  } catch (error) {
-    console.error('Reorder FAQs Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to reorder FAQs',
-      error: error.message,
-    });
-  }
-};
+// @desc    Set the order questions appear in
+// @route   PUT /api/admin/content/faqs/reorder   { ids: [first, second, ...] }
+const reorderFAQs = route(async (req) => {
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || !ids.length) throw new RequestError('Send the questions in their new order');
+  await FAQ.bulkWrite(ids.map((id, index) => ({ updateOne: { filter: { _id: id }, update: { order: index + 1 } } })));
+  return { message: 'Order saved' };
+}, 'Failed to save the new order');
 
 module.exports = {
-  // Blog
   getAllBlogs,
   getBlogById,
   createBlog,
   updateBlog,
   deleteBlog,
-  // FAQ
   getAllFAQs,
   getFAQById,
   createFAQ,
