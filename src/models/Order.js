@@ -87,6 +87,17 @@ const orderSchema = new mongoose.Schema({
     },
     answeredAt: Date,
   },
+  // What the customer agreed to when ordering: the recycler's terms (version 0 when it had none of its own yet)
+  termsAccepted: {
+    version: Number,
+    at: Date,
+  },
+  // The recycler's promises on the day of the order, in case they change later
+  offerTerms: {
+    payPeriod: String,
+    priceHeldDays: Number,
+    returnFee: Number,
+  },
   // Pricing
   amount: {
     type: Number,

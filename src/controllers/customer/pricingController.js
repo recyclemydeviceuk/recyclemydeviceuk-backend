@@ -4,6 +4,8 @@ const RecyclerDevicePricing = require('../../models/RecyclerDevicePricing');
 const Device = require('../../models/Device');
 const RecyclerPreferences = require('../../models/RecyclerPreferences');
 const { recyclerScores } = require('../../services/reviewScores');
+const RecyclerTerms = require('../../models/RecyclerTerms');
+const { publicOffer } = require('../../config/offer');
 
 // Approved, and not paused by the recycler or an admin
 const TRADING = { status: 'approved', isActive: { $ne: false } };
@@ -66,13 +68,14 @@ const getDevicePrices = async (req, res) => {
       .populate({
         path: 'recyclerId',
         match: TRADING,
-        select: 'companyName email phone city logo usps status',
+        select: 'companyName city logo usps status offer',
       })
       .sort({ createdAt: -1, _id: -1 })
       .lean();
 
     // recyclerId is null when the recycler is not trading
-    const [offered, scores] = await Promise.all([offeredPrices(), recyclerScores()]);
+    const [offered, scores, withTerms] = await Promise.all([offeredPrices(), recyclerScores(), RecyclerTerms.distinct('recyclerId')]);
+    const hasTerms = new Set(withTerms.map(String));
     const approvedPricing = pricingData
       .filter((p) => p.recyclerId)
       .map((p) => ({ ...p, ...offered(p.recyclerId._id, p.storagePricing) }));
@@ -122,12 +125,12 @@ const getDevicePrices = async (req, res) => {
             recycler: {
               id: pricing.recyclerId._id,
               name: pricing.recyclerId.companyName,
-              email: pricing.recyclerId.email,
-              phone: pricing.recyclerId.phone,
               city: pricing.recyclerId.city,
               logo: pricing.recyclerId.logo,
               usps: pricing.recyclerId.usps || [],
               score: scores.get(String(pricing.recyclerId._id)) || null,
+              offer: publicOffer(pricing.recyclerId.offer),
+              hasTerms: hasTerms.has(String(pricing.recyclerId._id)),
             },
             price,
             storage,
@@ -171,10 +174,10 @@ const getDevicePrices = async (req, res) => {
           recycler: {
             id: p.recyclerId._id,
             name: p.recyclerId.companyName,
-            email: p.recyclerId.email,
-            phone: p.recyclerId.phone,
             city: p.recyclerId.city,
             score: scores.get(String(p.recyclerId._id)) || null,
+            offer: publicOffer(p.recyclerId.offer),
+            hasTerms: hasTerms.has(String(p.recyclerId._id)),
           },
           storagePricing: p.storagePricing,
           networksOff: p.networksOff,
@@ -196,15 +199,17 @@ const getDevicePrices = async (req, res) => {
 // @access  Public
 const getAllPrices = async (req, res) => {
   try {
-    const [devices, pricing, offered, scores] = await Promise.all([
+    const [devices, pricing, offered, scores, withTerms] = await Promise.all([
       Device.find({ status: 'active' }).select('_id').lean(),
       RecyclerDevicePricing.find({ isActive: true })
-        .populate({ path: 'recyclerId', match: TRADING, select: 'companyName city logo usps' })
+        .populate({ path: 'recyclerId', match: TRADING, select: 'companyName city logo usps offer' })
         .select('recyclerId deviceId storagePricing')
         .lean(),
       offeredPrices(),
       recyclerScores(),
+      RecyclerTerms.distinct('recyclerId'),
     ]);
+    const hasTerms = new Set(withTerms.map(String));
 
     const byDevice = new Map(devices.map((device) => [String(device._id), []]));
     pricing.forEach(({ recyclerId, deviceId, storagePricing }) => {
@@ -218,6 +223,8 @@ const getAllPrices = async (req, res) => {
           logo: recyclerId.logo || '',
           usps: recyclerId.usps || [],
           score: scores.get(String(recyclerId._id)) || null,
+          offer: publicOffer(recyclerId.offer),
+          hasTerms: hasTerms.has(String(recyclerId._id)),
         },
         ...offered(recyclerId._id, storagePricing),
       });

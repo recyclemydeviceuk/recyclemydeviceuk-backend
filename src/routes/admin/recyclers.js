@@ -13,6 +13,7 @@ const {
   toggleActiveStatus,
 } = require('../../controllers/admin/recyclerController');
 const { protect, adminOnly } = require('../../middlewares/authMiddleware');
+const { getRecyclerTermsForAdmin } = require('../../controllers/recyclerTermsController');
 
 // All routes require authentication and admin role
 router.use(protect, adminOnly);
@@ -20,6 +21,7 @@ router.use(protect, adminOnly);
 // Recycler management routes
 router.get('/', getAllRecyclers);
 router.get('/:id', getRecyclerById);
+router.get('/:id/terms', getRecyclerTermsForAdmin);
 router.put('/:id', updateRecycler);
 router.put('/:id/approve', approveRecycler);
 router.put('/:id/reject', rejectRecycler);

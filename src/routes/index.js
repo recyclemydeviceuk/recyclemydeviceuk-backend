@@ -9,6 +9,7 @@ const recyclerAuthRoutes = require('./auth/recyclerAuth');
 
 // Import admin routes
 const adminAccountsRoutes = require('./admin/accounts');
+const adminBillingRoutes = require('./admin/billing');
 const adminContactRoutes = require('./admin/contact');
 const adminContentRoutes = require('./admin/content');
 const adminCustomerRoutes = require('./admin/customers');
@@ -29,11 +30,14 @@ const customerDeviceRoutes = require('./customer/devices');
 const customerFaqRoutes = require('./customer/faq');
 const customerOrderRoutes = require('./customer/orders');
 const customerPricingRoutes = require('./customer/pricing');
+const customerRecyclerRoutes = require('./customer/recyclers');
 const customerRecyclerApplicationRoutes = require('./customer/recyclerApplication');
 const customerReviewRoutes = require('./customer/reviews');
 
 // Import recycler routes
 const recyclerAccountsRoutes = require('./recycler/accounts');
+const recyclerBillingRoutes = require('./recycler/billing');
+const recyclerTermsRoutes = require('./recycler/terms');
 const recyclerDashboardRoutes = require('./recycler/dashboard');
 const recyclerDeviceRoutes = require('./recycler/devices');
 const recyclerDeviceConfigRoutes = require('./recycler/deviceConfig');
@@ -52,6 +56,7 @@ router.use('/auth/recycler', recyclerAuthRoutes);
 
 // Admin routes (all protected with session validation)
 router.use('/admin/accounts', validateAdminSession, requireAdmin, adminAccountsRoutes);
+router.use('/admin/billing', validateAdminSession, requireAdmin, adminBillingRoutes);
 router.use('/admin/contacts', validateAdminSession, requireAdmin, adminContactRoutes);
 router.use('/admin/content', validateAdminSession, requireAdmin, adminContentRoutes);
 router.use('/admin/customers', validateAdminSession, requireAdmin, adminCustomerRoutes);
@@ -72,11 +77,14 @@ router.use('/customer/devices', customerDeviceRoutes);
 router.use('/customer/faqs', customerFaqRoutes);
 router.use('/customer/orders', customerOrderRoutes);
 router.use('/customer/pricing', customerPricingRoutes);
+router.use('/customer/recyclers', customerRecyclerRoutes);
 router.use('/customer/recycler-applications', customerRecyclerApplicationRoutes);
 router.use('/customer/reviews', customerReviewRoutes);
 
 // Recycler routes (protected)
 router.use('/recycler/accounts', recyclerAccountsRoutes);
+router.use('/recycler/billing', recyclerBillingRoutes);
+router.use('/recycler/terms', recyclerTermsRoutes);
 router.use('/recycler/dashboard', recyclerDashboardRoutes);
 router.use('/recycler/devices', recyclerDeviceRoutes);
 router.use('/recycler/device-config', recyclerDeviceConfigRoutes);

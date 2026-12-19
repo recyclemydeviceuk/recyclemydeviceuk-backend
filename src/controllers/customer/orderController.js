@@ -9,6 +9,8 @@ const { titleCase } = require('../../utils/titleCase');
 const { generateInvoicePDF } = require('../../utils/pdfGenerator');
 const { normalizeEmail } = require('../../services/emailCodes');
 const { useEmailProof } = require('../../services/customerEmailVerification');
+const RecyclerTerms = require('../../models/RecyclerTerms');
+const { publicOffer } = require('../../config/offer');
 
 // @desc    Create order (guest/anonymous)
 // @route   POST /api/customer/orders
@@ -69,6 +71,18 @@ const createOrder = async (req, res) => {
       });
     }
 
+    // The recycler may only send labels, or only packs
+    const offer = publicOffer(recycler.offer);
+    const postage = postageOption === 'send_pack' ? 'send_pack' : 'print_label';
+    if ((postage === 'send_pack' && !offer.postagePack) || (postage === 'print_label' && !offer.postageLabel)) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        message: postage === 'send_pack'
+          ? `${recycler.companyName} doesn’t send postage packs. Please choose the free label instead.`
+          : `${recycler.companyName} only sends postage packs. Please choose a postage pack instead.`,
+      });
+    }
+
     // Only customers who proved their email with a code can place an order
     if (!(await useEmailProof(customerEmail, emailToken))) {
       return res.status(HTTP_STATUS.FORBIDDEN).json({
@@ -101,8 +115,12 @@ const createOrder = async (req, res) => {
       deviceCondition,
       storage,
       network: network || 'Unlocked',
-      postageOption: postageOption || 'print_label',
+      postageOption: postage,
       amount,
+      ...(req.body.acceptedTerms === true && {
+        termsAccepted: { version: (await RecyclerTerms.latest(recycler._id))?.version || 0, at: new Date() },
+      }),
+      offerTerms: { payPeriod: offer.payPeriod, priceHeldDays: offer.priceHeldDays, returnFee: offer.returnFee },
       customerName,
       customerEmail,
       customerPhone,
@@ -184,7 +202,13 @@ const trackingView = async (order) => {
     condition: titleCase(order.deviceCondition),
     amount: order.amount,
     postageOption: order.postageOption,
-    recycler: { name: order.recyclerId?.companyName || order.recyclerName, logo: order.recyclerId?.logo || '' },
+    recycler: {
+      id: order.recyclerId?._id ? String(order.recyclerId._id) : '',
+      name: order.recyclerId?.companyName || order.recyclerName,
+      logo: order.recyclerId?.logo || '',
+    },
+    offerTerms: order.offerTerms?.payPeriod || order.offerTerms?.priceHeldDays ? order.offerTerms : null,
+    termsVersion: order.termsAccepted?.version ?? null,
     status: {
       name: order.status,
       label: status?.label || order.status,

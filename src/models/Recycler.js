@@ -1,5 +1,6 @@
 // Recycler partner schema
 const mongoose = require('mongoose');
+const { PAY_PERIODS, PRICE_HELD_DAYS } = require('../config/offer');
 
 const recyclerSchema = new mongoose.Schema({
   name: {
@@ -67,6 +68,15 @@ const recyclerSchema = new mongoose.Schema({
     accountNumber: String,
     sortCode: String,
     bankName: String,
+  },
+  // What customers see next to every offer from this recycler (see config/offer.js)
+  offer: {
+    payPeriod: { type: String, enum: Object.keys(PAY_PERIODS) },
+    priceHeldDays: { type: Number, enum: PRICE_HELD_DAYS },
+    // £ to send the phone back when the customer turns down a revised offer. 0 is free.
+    returnFee: { type: Number, min: 0, max: 100 },
+    postageLabel: { type: Boolean, default: true },
+    postagePack: { type: Boolean, default: true },
   },
   businessHours: {
     monday: { open: String, close: String },
