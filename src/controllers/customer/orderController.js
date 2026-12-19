@@ -120,7 +120,12 @@ const createOrder = async (req, res) => {
       ...(req.body.acceptedTerms === true && {
         termsAccepted: { version: (await RecyclerTerms.latest(recycler._id))?.version || 0, at: new Date() },
       }),
-      offerTerms: { payPeriod: offer.payPeriod, priceHeldDays: offer.priceHeldDays, returnFee: offer.returnFee },
+      offerTerms: {
+        payPeriod: offer.payPeriod,
+        priceHeldDays: offer.priceHeldDays,
+        returnFee: offer.returnFee,
+        conditionMeaning: offer.conditions?.[String(deviceCondition).trim().toLowerCase()],
+      },
       customerName,
       customerEmail,
       customerPhone,
@@ -207,7 +212,7 @@ const trackingView = async (order) => {
       name: order.recyclerId?.companyName || order.recyclerName,
       logo: order.recyclerId?.logo || '',
     },
-    offerTerms: order.offerTerms?.payPeriod || order.offerTerms?.priceHeldDays ? order.offerTerms : null,
+    offerTerms: order.offerTerms?.payPeriod || order.offerTerms?.priceHeldDays || order.offerTerms?.conditionMeaning ? order.offerTerms : null,
     termsVersion: order.termsAccepted?.version ?? null,
     status: {
       name: order.status,

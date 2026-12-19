@@ -97,6 +97,8 @@ const orderSchema = new mongoose.Schema({
     payPeriod: String,
     priceHeldDays: Number,
     returnFee: Number,
+    // What the recycler said the chosen condition means, as the customer saw it
+    conditionMeaning: String,
   },
   // Pricing
   amount: {

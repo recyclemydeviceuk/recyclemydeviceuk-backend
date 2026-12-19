@@ -13,13 +13,27 @@ const PAY_PERIODS = {
 // How many days the price is held after ordering
 const PRICE_HELD_DAYS = [7, 10, 14, 21, 28];
 
-/** Only the fields customers see, with anything unset left out. */
-const publicOffer = (offer = {}) => ({
-  ...(PAY_PERIODS[offer.payPeriod] && { payPeriod: offer.payPeriod }),
-  ...(offer.priceHeldDays && { priceHeldDays: offer.priceHeldDays }),
-  ...(typeof offer.returnFee === 'number' && { returnFee: offer.returnFee }),
-  postageLabel: offer.postageLabel !== false,
-  postagePack: offer.postagePack !== false,
-});
+// The conditions customers choose from. A recycler can say in its own words what each one means to it.
+const CONDITION_KEYS = ['new', 'good', 'poor', 'broken'];
+const MAX_CONDITION_TEXT = 500;
 
-module.exports = { PAY_PERIODS, PRICE_HELD_DAYS, publicOffer };
+/** The conditions the recycler has described, with empty ones left out. */
+const conditionTexts = (conditions = {}) =>
+  Object.fromEntries(
+    CONDITION_KEYS.map((key) => [key, String(conditions?.[key] || '').trim()]).filter(([, text]) => text),
+  );
+
+/** Only the fields customers see, with anything unset left out. */
+const publicOffer = (offer = {}) => {
+  const conditions = conditionTexts(offer.conditions);
+  return {
+    ...(PAY_PERIODS[offer.payPeriod] && { payPeriod: offer.payPeriod }),
+    ...(offer.priceHeldDays && { priceHeldDays: offer.priceHeldDays }),
+    ...(typeof offer.returnFee === 'number' && { returnFee: offer.returnFee }),
+    postageLabel: offer.postageLabel !== false,
+    postagePack: offer.postagePack !== false,
+    ...(Object.keys(conditions).length && { conditions }),
+  };
+};
+
+module.exports = { CONDITION_KEYS, MAX_CONDITION_TEXT, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer };

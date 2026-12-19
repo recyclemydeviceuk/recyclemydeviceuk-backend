@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const Recycler = require('../models/Recycler');
 const RecyclerTerms = require('../models/RecyclerTerms');
 const { HTTP_STATUS } = require('../config/constants');
-const { PAY_PERIODS, PRICE_HELD_DAYS, publicOffer } = require('../config/offer');
+const { CONDITION_KEYS, MAX_CONDITION_TEXT, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer } = require('../config/offer');
 
 const failed = (res, error, message) => {
   console.error(message, error);
@@ -54,6 +54,9 @@ const updateOffer = async (req, res) => {
     const fee = Number(returnFee);
     if (!Number.isFinite(fee) || fee < 0 || fee > 100) return bad(res, 'The return fee must be between £0 and £100');
     if (!postageLabel && !postagePack) return bad(res, 'Offer customers at least one way to post their phone');
+    const conditions = conditionTexts(req.body.conditions);
+    const long = CONDITION_KEYS.find((key) => (conditions[key] || '').length > MAX_CONDITION_TEXT);
+    if (long) return bad(res, `Keep what ${long[0].toUpperCase()}${long.slice(1)} means to ${MAX_CONDITION_TEXT} characters or fewer`);
 
     const recycler = await Recycler.findByIdAndUpdate(
       req.user.id,
@@ -64,6 +67,7 @@ const updateOffer = async (req, res) => {
           returnFee: Math.round(fee * 100) / 100,
           postageLabel: Boolean(postageLabel),
           postagePack: Boolean(postagePack),
+          conditions,
         },
       },
       { new: true, runValidators: true }

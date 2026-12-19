@@ -1,6 +1,6 @@
 // Recycler partner schema
 const mongoose = require('mongoose');
-const { PAY_PERIODS, PRICE_HELD_DAYS } = require('../config/offer');
+const { MAX_CONDITION_TEXT, PAY_PERIODS, PRICE_HELD_DAYS } = require('../config/offer');
 
 const recyclerSchema = new mongoose.Schema({
   name: {
@@ -77,6 +77,13 @@ const recyclerSchema = new mongoose.Schema({
     returnFee: { type: Number, min: 0, max: 100 },
     postageLabel: { type: Boolean, default: true },
     postagePack: { type: Boolean, default: true },
+    // What each condition means to this recycler, in its own words. Empty means the site's standard wording.
+    conditions: {
+      new: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
+      good: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
+      poor: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
+      broken: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
+    },
   },
   businessHours: {
     monday: { open: String, close: String },
