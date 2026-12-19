@@ -80,6 +80,8 @@ const publicReview = ({ _id, customerName, rating, comment, createdAt, recyclerR
   rating,
   comment: comment || '',
   date: createdAt,
+  // The day the phone was sold, so visitors can see the review comes from a real sale
+  soldOn: order?.createdAt || null,
   phone: order?.deviceId?.name || order?.deviceName || '',
   phoneImage: order?.deviceId?.image || '',
   storage: order?.storage || '',
@@ -106,7 +108,7 @@ const getReviews = route(async (req) => {
       .limit(limit)
       .populate({
         path: 'orderId',
-        select: 'deviceId deviceName storage deviceCondition recyclerName',
+        select: 'deviceId deviceName storage deviceCondition recyclerName createdAt',
         populate: { path: 'deviceId', select: 'name image' },
       })
       .populate('recyclerId', 'companyName logo')
