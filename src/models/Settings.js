@@ -23,7 +23,7 @@ const settingsSchema = new mongoose.Schema({
     // Our details at the top of every invoice
     business: {
       name: { type: String, default: 'Recycle My Device' },
-      address: { type: String, default: '' },
+      address: { type: String, default: '90 Watery Lane, Preston, Lancashire, PR2 1AU' },
       email: { type: String, default: 'support@recyclemydevice.co.uk' },
       companyNumber: { type: String, default: '' },
       vatNumber: { type: String, default: '' },
