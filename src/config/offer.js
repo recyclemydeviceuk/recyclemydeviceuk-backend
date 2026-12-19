@@ -17,6 +17,15 @@ const PRICE_HELD_DAYS = [7, 10, 14, 21, 28];
 const CONDITION_KEYS = ['new', 'good', 'poor', 'broken'];
 const MAX_CONDITION_TEXT = 500;
 
+// What a recycler writes for each condition, and under each heading of its terms, stays short enough to read in a listing
+const MAX_WORDS = 50;
+/** Words in a piece of text. List markers ("- ") don't count. */
+const wordCount = (text = '') =>
+  String(text)
+    .replace(/^\s*[-•*]\s+/gm, '')
+    .split(/\s+/)
+    .filter(Boolean).length;
+
 /** The conditions the recycler has described, with empty ones left out. */
 const conditionTexts = (conditions = {}) =>
   Object.fromEntries(
@@ -36,4 +45,4 @@ const publicOffer = (offer = {}) => {
   };
 };
 
-module.exports = { CONDITION_KEYS, MAX_CONDITION_TEXT, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer };
+module.exports = { CONDITION_KEYS, MAX_CONDITION_TEXT, MAX_WORDS, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer, wordCount };

@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const Recycler = require('../models/Recycler');
 const RecyclerTerms = require('../models/RecyclerTerms');
 const { HTTP_STATUS } = require('../config/constants');
-const { CONDITION_KEYS, MAX_CONDITION_TEXT, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer } = require('../config/offer');
+const { CONDITION_KEYS, MAX_CONDITION_TEXT, MAX_WORDS, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer, wordCount } = require('../config/offer');
 
 const failed = (res, error, message) => {
   console.error(message, error);
@@ -55,8 +55,8 @@ const updateOffer = async (req, res) => {
     if (!Number.isFinite(fee) || fee < 0 || fee > 100) return bad(res, 'The return fee must be between £0 and £100');
     if (!postageLabel && !postagePack) return bad(res, 'Offer customers at least one way to post their phone');
     const conditions = conditionTexts(req.body.conditions);
-    const long = CONDITION_KEYS.find((key) => (conditions[key] || '').length > MAX_CONDITION_TEXT);
-    if (long) return bad(res, `Keep what ${long[0].toUpperCase()}${long.slice(1)} means to ${MAX_CONDITION_TEXT} characters or fewer`);
+    const long = CONDITION_KEYS.find((key) => (conditions[key] || '').length > MAX_CONDITION_TEXT || wordCount(conditions[key]) > MAX_WORDS);
+    if (long) return bad(res, `Keep what ${long[0].toUpperCase()}${long.slice(1)} means to ${MAX_WORDS} words or fewer`);
 
     const recycler = await Recycler.findByIdAndUpdate(
       req.user.id,
@@ -91,6 +91,8 @@ const publishTerms = async (req, res) => {
     if (sections.length > MAX_SECTIONS) return bad(res, `Use ${MAX_SECTIONS} sections or fewer`);
     if (sections.some(({ heading }) => !heading)) return bad(res, 'Give every section a heading');
     if (sections.some(({ body }) => !body)) return bad(res, 'Every section needs some text');
+    const wordy = sections.find(({ body }) => wordCount(body) > MAX_WORDS);
+    if (wordy) return bad(res, `Keep “${wordy.heading}” to ${MAX_WORDS} words or fewer (it has ${wordCount(wordy.body)})`);
     if (sections.some(({ heading }) => heading.length > 120)) return bad(res, 'Keep headings under 120 characters');
     if (sections.some(({ body }) => body.length > 6000)) return bad(res, 'Keep each section under 6,000 characters');
 
