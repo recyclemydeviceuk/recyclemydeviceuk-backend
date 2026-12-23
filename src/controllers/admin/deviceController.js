@@ -1,5 +1,8 @@
 // Device CRUD
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const Device = require('../../models/Device');
+const { changeAddress, cleanGallery, cleanSpecs, PAGE_PARTS, phoneSlug, text, tidy, uniqueIds } = require('../../services/pageService');
+const { RequestError, route } = require('../../utils/respond');
 const { contains } = require('../../utils/search');
 
 // @desc    Get all devices
@@ -7,8 +10,6 @@ const { contains } = require('../../utils/search');
 // @access  Private/Admin
 const getAllDevices = async (req, res) => {
   try {
-    const Device = require('../../models/Device');
-
     const page = parseInt(req.query.page) || PAGINATION.DEFAULT_PAGE;
     const limit = parseInt(req.query.limit) || PAGINATION.DEFAULT_LIMIT;
     const skip = (page - 1) * limit;
@@ -59,8 +60,6 @@ const getAllDevices = async (req, res) => {
 // @access  Private/Admin
 const getDeviceById = async (req, res) => {
   try {
-    const Device = require('../../models/Device');
-
     const device = await Device.findById(req.params.id).populate('brand', 'name');
 
     if (!device) {
@@ -84,72 +83,51 @@ const getDeviceById = async (req, res) => {
   }
 };
 
+const PHONE_RULES = {
+  ...PAGE_PARTS,
+  description: text,
+  gallery: cleanGallery,
+  specs: cleanSpecs,
+  related: uniqueIds,
+};
+const PHONE_FIELDS = ['name', 'brand', 'category', 'image', 'images', 'storageOptions', 'conditionOptions', 'networkOptions', 'specifications', 'status'];
+
+const saveDevice = async (device, body) => {
+  device.set({
+    ...Object.fromEntries(PHONE_FIELDS.filter((key) => body[key] !== undefined).map((key) => [key, body[key]])),
+    ...tidy(body, PHONE_RULES),
+  });
+  // A new phone, or one that is being given another address. Its page keeps its address when only the name changes.
+  if (!device.slug || body.slug !== undefined) {
+    const slug = await phoneSlug(body.slug || device.slug || device.name, device._id);
+    changeAddress(device, 'slug', 'oldSlugs', slug);
+  }
+  return device.save();
+};
+
 // @desc    Create new device
 // @route   POST /api/admin/devices
 // @access  Private/Admin
-const createDevice = async (req, res) => {
-  try {
-    const Device = require('../../models/Device');
-
-    const device = await Device.create(req.body);
-
-    res.status(HTTP_STATUS.CREATED).json({
-      success: true,
-      message: 'Device created successfully',
-      data: device,
-    });
-  } catch (error) {
-    console.error('Create Device Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to create device',
-      error: error.message,
-    });
-  }
-};
+const createDevice = route(async (req) => ({
+  status: HTTP_STATUS.CREATED,
+  message: 'Device created successfully',
+  data: await saveDevice(new Device(), req.body),
+}), 'Failed to create device');
 
 // @desc    Update device
 // @route   PUT /api/admin/devices/:id
 // @access  Private/Admin
-const updateDevice = async (req, res) => {
-  try {
-    const Device = require('../../models/Device');
-
-    const device = await Device.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
-
-    if (!device) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Device not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Device updated successfully',
-      data: device,
-    });
-  } catch (error) {
-    console.error('Update Device Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to update device',
-      error: error.message,
-    });
-  }
-};
+const updateDevice = route(async (req) => {
+  const device = await Device.findById(req.params.id);
+  if (!device) throw new RequestError('Device not found', HTTP_STATUS.NOT_FOUND);
+  return { message: 'Device updated successfully', data: await saveDevice(device, req.body) };
+}, 'Failed to update device');
 
 // @desc    Delete device
 // @route   DELETE /api/admin/devices/:id
 // @access  Private/Admin
 const deleteDevice = async (req, res) => {
   try {
-    const Device = require('../../models/Device');
-
     const device = await Device.findByIdAndDelete(req.params.id);
 
     if (!device) {
@@ -178,7 +156,6 @@ const deleteDevice = async (req, res) => {
 // @access  Private/Admin
 const bulkDeleteDevices = async (req, res) => {
   try {
-    const Device = require('../../models/Device');
     const { deviceIds } = req.body;
 
     if (!deviceIds || !Array.isArray(deviceIds) || deviceIds.length === 0) {
@@ -210,7 +187,6 @@ const bulkDeleteDevices = async (req, res) => {
 // @access  Private/Admin
 const updateDeviceStatus = async (req, res) => {
   try {
-    const Device = require('../../models/Device');
     const { status } = req.body;
 
     if (!status) {

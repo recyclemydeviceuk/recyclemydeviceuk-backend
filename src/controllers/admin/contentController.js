@@ -3,8 +3,10 @@ const Blog = require('../../models/Blog');
 const FAQ = require('../../models/FAQ');
 const { HTTP_STATUS } = require('../../config/constants');
 const { cleanArticle, excerptFrom, minutesToRead } = require('../../services/articleService');
+const { changeAddress, cleanUrl, PAGE_PARTS, tidy, uniqueIds } = require('../../services/pageService');
 const { RequestError, route } = require('../../utils/respond');
 const { contains } = require('../../utils/search');
+const { slugify } = require('../../utils/slug');
 
 const pick = (body, fields) => Object.fromEntries(fields.filter((key) => body[key] !== undefined).map((key) => [key, body[key]]));
 
@@ -18,8 +20,9 @@ const paging = ({ page, limit }, fallback) => {
 
 const ARTICLE_FIELDS = [
   'title', 'slug', 'excerpt', 'content', 'image', 'imageAlt', 'category', 'tags', 'author', 'status', 'featured',
-  'metaTitle', 'metaDescription', 'focusKeyword',
+  'metaTitle', 'metaDescription', 'focusKeyword', 'noindex',
 ];
+const ARTICLE_RULES = { canonical: cleanUrl, faqs: PAGE_PARTS.faqs, phones: uniqueIds };
 
 const findArticle = async (id) => {
   const article = await Blog.findById(id);
@@ -28,9 +31,16 @@ const findArticle = async (id) => {
 };
 
 const saveArticle = async (article, body) => {
-  const data = pick(body, ARTICLE_FIELDS);
-  // Google and anyone who shared the link know the address once an article has been live
-  if (article.publishedAt) delete data.slug;
+  const data = { ...pick(body, ARTICLE_FIELDS), ...tidy(body, ARTICLE_RULES) };
+  // Google and anyone who shared the link know the address once an article has been live, so it goes on working
+  if (article.publishedAt && data.slug !== undefined) {
+    const slug = slugify(data.slug) || article.slug;
+    delete data.slug;
+    if (slug !== article.slug && (await Blog.exists({ _id: { $ne: article._id }, $or: [{ slug }, { oldSlugs: slug }] }))) {
+      throw new RequestError(`/blog/${slug} is already used by another article`);
+    }
+    changeAddress(article, 'slug', 'oldSlugs', slug);
+  }
   if (data.content !== undefined) data.content = cleanArticle(data.content);
   if (data.tags) data.tags = [...new Set(data.tags.map((tag) => String(tag).trim().replace(/^#/, '')).filter(Boolean))];
 

@@ -18,6 +18,7 @@ const adminDeviceRoutes = require('./admin/devices');
 const adminMetricsRoutes = require('./admin/metrics');
 const adminNewsletterRoutes = require('./admin/newsletter');
 const adminOrderRoutes = require('./admin/orders');
+const adminPageRoutes = require('./admin/pages');
 const adminRecyclerRoutes = require('./admin/recyclers');
 const adminRecyclerApplicationRoutes = require('./admin/recyclerApplications');
 const adminReviewRoutes = require('./admin/reviews');
@@ -33,6 +34,7 @@ const customerPricingRoutes = require('./customer/pricing');
 const customerRecyclerRoutes = require('./customer/recyclers');
 const customerRecyclerApplicationRoutes = require('./customer/recyclerApplication');
 const customerReviewRoutes = require('./customer/reviews');
+const customerSiteRoutes = require('./customer/site');
 
 // Import recycler routes
 const recyclerAccountsRoutes = require('./recycler/accounts');
@@ -65,6 +67,7 @@ router.use('/admin/devices', validateAdminSession, requireAdmin, adminDeviceRout
 router.use('/admin/metrics', validateAdminSession, requireAdmin, adminMetricsRoutes);
 router.use('/admin/newsletters', validateAdminSession, requireAdmin, adminNewsletterRoutes);
 router.use('/admin/orders', validateAdminSession, requireAdmin, adminOrderRoutes);
+router.use('/admin/pages', validateAdminSession, requireAdmin, adminPageRoutes);
 router.use('/admin/recyclers', validateAdminSession, requireAdmin, adminRecyclerRoutes);
 router.use('/admin/recycler-applications', validateAdminSession, requireAdmin, adminRecyclerApplicationRoutes);
 router.use('/admin/reviews', validateAdminSession, requireAdmin, adminReviewRoutes);
@@ -80,6 +83,7 @@ router.use('/customer/pricing', customerPricingRoutes);
 router.use('/customer/recyclers', customerRecyclerRoutes);
 router.use('/customer/recycler-applications', customerRecyclerApplicationRoutes);
 router.use('/customer/reviews', customerReviewRoutes);
+router.use('/customer/site', customerSiteRoutes);
 
 // Recycler routes (protected)
 router.use('/recycler/accounts', recyclerAccountsRoutes);

@@ -200,7 +200,7 @@ const deleteBrand = route(async (req) => {
 
 // ===== Picture uploads =====
 
-const IMAGE_FOLDERS = { blog: 'blog-images', device: 'device-images' };
+const IMAGE_FOLDERS = { blog: 'blog-images', device: 'device-images', pages: 'page-images' };
 
 // @desc    Upload a picture
 // @route   POST /api/admin/utilities/upload-image

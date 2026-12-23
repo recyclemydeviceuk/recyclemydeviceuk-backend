@@ -1,5 +1,6 @@
 // Blog posts schema
 const mongoose = require('mongoose');
+const { faqs } = require('./parts/seo');
 
 // "iPhone 15: What's it Worth?" becomes "iphone-15-whats-it-worth"
 const createSlug = (text) =>
@@ -49,6 +50,27 @@ const blogSchema = new mongoose.Schema({
     trim: true,
     maxlength: [320, 'The Google description must be 320 characters or fewer'],
   },
+  // Only when another address should get the credit for this article
+  canonical: {
+    type: String,
+    trim: true,
+    maxlength: [300, 'The canonical address is too long'],
+  },
+  // Keeps the article out of Google
+  noindex: {
+    type: Boolean,
+    default: false,
+  },
+  // Addresses it had before. They redirect to the current one.
+  oldSlugs: [{
+    type: String,
+  }],
+  // Phones to link to. Empty means the ones the article mentions.
+  phones: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Device',
+  }],
+  faqs,
   // The search the article is written for. Only used by the checklist in the editor.
   focusKeyword: {
     type: String,
@@ -91,6 +113,7 @@ const blogSchema = new mongoose.Schema({
 // Index for search
 blogSchema.index({ title: 'text', content: 'text', excerpt: 'text' });
 blogSchema.index({ slug: 1 });
+blogSchema.index({ oldSlugs: 1 });
 blogSchema.index({ status: 1, publishedAt: -1 });
 
 // The web address. It is made from the title when the writer leaves it empty.

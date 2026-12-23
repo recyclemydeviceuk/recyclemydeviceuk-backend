@@ -92,6 +92,9 @@ const getBlogById = async (req, res) => {
       });
     }
 
+    // An address the article used to have
+    if (!blog) blog = await Blog.findOne({ oldSlugs: idOrSlug, status: 'published' });
+
     if (!blog) {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
         success: false,
