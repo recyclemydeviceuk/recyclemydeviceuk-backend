@@ -45,7 +45,7 @@ module.exports = (data) => {
       </ul>
     </div>
     
-    <p>We're excited to have you as part of our recycling network. Together, we can make a positive impact on the environment!</p>
+    <p>We're excited to have you as one of our recyclers. Together, we can make a positive impact on the environment!</p>
     
     <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
     
@@ -80,7 +80,7 @@ Getting Started:
 - Start accepting orders
 - Manage your recycling operations
 
-We're excited to have you as part of our recycling network!
+We're excited to have you as one of our recyclers!
 
 ${APP_CONFIG.NAME}
 ${APP_CONFIG.SUPPORT_EMAIL}

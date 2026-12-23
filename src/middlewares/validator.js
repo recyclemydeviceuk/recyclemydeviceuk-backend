@@ -1,5 +1,6 @@
 // Request validation middleware
 const { body, param, query, validationResult } = require('express-validator');
+const { CONDITION_KEYS } = require('../config/conditions');
 const { HTTP_STATUS } = require('../config/constants');
 
 // Validation result handler
@@ -75,7 +76,7 @@ const validateOrderCreation = [
   body('condition')
     .notEmpty()
     .withMessage('Device condition is required')
-    .isIn(['new', 'working', 'broken'])
+    .isIn(CONDITION_KEYS)
     .withMessage('Invalid device condition'),
   body('customerName')
     .trim()

@@ -37,13 +37,6 @@ const PAYMENT_METHODS = {
   CHEQUE: 'cheque',
 };
 
-// Device Conditions
-const DEVICE_CONDITIONS = {
-  NEW: 'new',
-  WORKING: 'working',
-  BROKEN: 'broken',
-};
-
 // Device Categories
 const DEVICE_CATEGORIES = {
   SMARTPHONE: 'smartphone',
@@ -202,7 +195,6 @@ module.exports = {
   ORDER_STATUS,
   PAYMENT_STATUS,
   PAYMENT_METHODS,
-  DEVICE_CONDITIONS,
   DEVICE_CATEGORIES,
   DEVICE_BRANDS,
   RECYCLER_STATUS,

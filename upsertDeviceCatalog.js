@@ -4,7 +4,7 @@
 // Unlike seedDevices.js (which wipes the devices collection and breaks every
 // recycler price and order that points at a device), this script only:
 //   1. adds missing lookup records: brands, device category, storage sizes,
-//      conditions, networks, order statuses, payment statuses,
+//      conditions, order statuses, payment statuses,
 //   2. adds catalog phone models that are not in the database yet,
 //   3. corrects storageOptions on existing devices that still carry the old
 //      seed default (64GB–1TB for every phone); devices whose storage an admin
@@ -29,17 +29,17 @@ const Brand = require('./src/models/Brand');
 const DeviceCategory = require('./src/models/DeviceCategory');
 const StorageOption = require('./src/models/StorageOption');
 const Condition = require('./src/models/Condition');
-const NetworkOption = require('./src/models/NetworkOption');
 const OrderStatus = require('./src/models/OrderStatus');
+const { CONDITIONS, CONDITION_NAMES } = require('./src/config/conditions');
 const PaymentStatus = require('./src/models/PaymentStatus');
 
 const OLD_SEED_STORAGE = ['64GB', '128GB', '256GB', '512GB', '1TB'];
 const STORAGE_ORDER = ['64GB', '128GB', '256GB', '512GB', '1TB', '2TB'];
 
 // ---- Lookup data --------------------------------------------------------
-// Names match what the code checks for: the customer phone page describes
-// Excellent/Good/Fair/Poor, and the recycler order screen and order controller
-// use these exact order/payment status names.
+// Names match what the code checks for: the recycler order screen and order
+// controller use these exact order/payment status names. Conditions come from
+// src/config/conditions.js.
 const lookups = [
   {
     label: 'Brands', model: Brand, key: 'name',
@@ -58,16 +58,7 @@ const lookups = [
   },
   {
     label: 'Conditions', model: Condition, key: 'name',
-    records: [
-      { name: 'Excellent', description: 'Perfect, no signs of use', priceMultiplier: 1, order: 1, status: 'active' },
-      { name: 'Good', description: 'Minor scratches, fully working', priceMultiplier: 0.85, order: 2, status: 'active' },
-      { name: 'Fair', description: 'Visible wear but functional', priceMultiplier: 0.7, order: 3, status: 'active' },
-      { name: 'Poor', description: 'Heavy wear or minor damage', priceMultiplier: 0.5, order: 4, status: 'active' },
-    ],
-  },
-  {
-    label: 'Networks', model: NetworkOption, key: 'name',
-    records: ['Unlocked', 'EE', 'O2', 'Vodafone', 'Three'].map((name, i) => ({ name, category: 'all', order: i, isActive: true })),
+    records: CONDITIONS.map(({ name, description, priceMultiplier }, i) => ({ name, description, priceMultiplier, order: i + 1, status: 'active' })),
   },
   {
     label: 'Order statuses', model: OrderStatus, key: 'name',
@@ -94,8 +85,6 @@ const lookups = [
   },
 ];
 
-const DEVICE_CONDITIONS = ['Excellent', 'Good', 'Fair', 'Poor'];
-const DEVICE_NETWORKS = ['Unlocked'];
 
 // ---- Phone catalog ------------------------------------------------------
 // `released` (UK launch month) sets the listing order: the site lists the most
@@ -277,8 +266,7 @@ const run = async () => {
       images: [],
       status: 'active',
       storageOptions: model.storage,
-      conditionOptions: DEVICE_CONDITIONS,
-      networkOptions: DEVICE_NETWORKS,
+      conditionOptions: CONDITION_NAMES,
       createdAt,
       updatedAt: createdAt,
     } });

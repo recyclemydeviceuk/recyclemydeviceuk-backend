@@ -3,6 +3,7 @@ const Blog = require('../../models/Blog');
 const Device = require('../../models/Device');
 const FAQ = require('../../models/FAQ');
 const SitePage = require('../../models/SitePage');
+const { conditionMeanings } = require('../../services/conditionService');
 const { route } = require('../../utils/respond');
 const { slugify } = require('../../utils/slug');
 
@@ -15,17 +16,19 @@ const PAGE_FIELDS = '-_id kind path oldPaths name template heading intro content
 // @route   GET /api/customer/site
 // @access  Public
 const getSite = route(async () => {
-  const [devices, posts, faqs, pages] = await Promise.all([
+  const [devices, posts, faqs, pages, conditions] = await Promise.all([
     Device.find({ status: 'active' }).sort({ createdAt: -1 }).select(PHONE_FIELDS).populate('brand', 'name').lean(),
     Blog.find({ status: 'published' }).sort({ publishedAt: -1, createdAt: -1 }).select(POST_FIELDS).lean(),
     FAQ.find({ status: 'active' }).sort({ order: 1, createdAt: -1 }).select('-_id category question answer').lean(),
     SitePage.find({ status: 'published' }).sort({ publishedAt: 1 }).select(PAGE_FIELDS).populate('brand', 'name').lean(),
+    conditionMeanings(),
   ]);
   return {
     data: {
       devices: devices.filter(({ brand, name }) => brand?.name && name).map((device) => ({ ...device, slug: device.slug || slugify(device.name) })),
       posts,
       faqs,
+      conditions, // what New, Working and Broken mean
       pages: pages.map(({ brand, ...page }) => ({ ...page, ...(brand?.name && { brand: brand.name }) })),
     },
   };

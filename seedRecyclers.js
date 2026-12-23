@@ -147,14 +147,8 @@ const getBasePrice = (deviceName, storage) => {
   return Math.round(200 * mult);
 };
 
-const conditions = ['Like New', 'Good', 'Fair', 'Poor', 'Faulty'];
-const conditionMultipliers = {
-  'Like New': 1.0,
-  'Good': 0.82,
-  'Fair': 0.65,
-  'Poor': 0.45,
-  'Faulty': 0.25,
-};
+const conditions = ['New', 'Working', 'Broken'];
+const conditionMultipliers = { New: 1, Working: 0.82, Broken: 0.35 };
 
 const storageOptions = ['64GB', '128GB', '256GB', '512GB', '1TB'];
 
@@ -223,7 +217,6 @@ const seedRecyclers = async () => {
           recyclerId,
           enabledStorage: new Map(storageOptions.map(s => [s, true])),
           enabledConditions: new Map(conditions.map(c => [c, true])),
-          enabledNetworks: new Map([['Unlocked', true], ['EE', true], ['Vodafone', true], ['O2', true]]),
           selectedDevices: devices.map(d => d._id),
         },
         { upsert: true, new: true }
@@ -243,7 +236,6 @@ const seedRecyclers = async () => {
           }
           return {
             storage,
-            network: 'Unlocked',
             conditions: conditionsMap,
           };
         });

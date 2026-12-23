@@ -1,5 +1,7 @@
 // What a recycler promises next to every offer. The site shows these labels, so they stay short.
 
+const { CONDITION_KEYS } = require('./conditions');
+
 // How soon the customer is paid once the phone has arrived and been checked
 const PAY_PERIODS = {
   same_day: 'Same day',
@@ -13,8 +15,7 @@ const PAY_PERIODS = {
 // How many days the price is held after ordering
 const PRICE_HELD_DAYS = [7, 10, 14, 21, 28];
 
-// The conditions customers choose from. A recycler can say in its own words what each one means to it.
-const CONDITION_KEYS = ['new', 'working', 'broken'];
+// A recycler can say in its own words what each condition means to it
 const MAX_CONDITION_TEXT = 500;
 
 // What a recycler writes for each condition, and under each heading of its terms, stays short enough to read in a listing
@@ -45,4 +46,4 @@ const publicOffer = (offer = {}) => {
   };
 };
 
-module.exports = { CONDITION_KEYS, MAX_CONDITION_TEXT, MAX_WORDS, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer, wordCount };
+module.exports = { MAX_CONDITION_TEXT, MAX_WORDS, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer, wordCount };

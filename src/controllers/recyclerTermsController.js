@@ -4,7 +4,9 @@ const mongoose = require('mongoose');
 const Recycler = require('../models/Recycler');
 const RecyclerTerms = require('../models/RecyclerTerms');
 const { HTTP_STATUS } = require('../config/constants');
-const { CONDITION_KEYS, MAX_CONDITION_TEXT, MAX_WORDS, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer, wordCount } = require('../config/offer');
+const { CONDITION_KEYS } = require('../config/conditions');
+const { conditionMeanings } = require('../services/conditionService');
+const { MAX_CONDITION_TEXT, MAX_WORDS, PAY_PERIODS, PRICE_HELD_DAYS, conditionTexts, publicOffer, wordCount } = require('../config/offer');
 
 const failed = (res, error, message) => {
   console.error(message, error);
@@ -18,13 +20,14 @@ const MAX_SECTIONS = 20;
 const termsView = (terms) =>
   terms ? { version: terms.version, publishedAt: terms.createdAt, sections: terms.sections.map(({ heading, body }) => ({ heading, body })) } : null;
 
-/** The offer and the terms of one recycler: the newest, or the version asked for. */
+/** The offer and the terms of one recycler: the newest, or the version asked for. Also what each condition means to us. */
 const offerAndTerms = async (recyclerId, version) => {
-  const [recycler, terms] = await Promise.all([
+  const [recycler, terms, conditions] = await Promise.all([
     Recycler.findById(recyclerId).select('companyName logo offer status isActive').lean(),
     version ? RecyclerTerms.findOne({ recyclerId, version }).lean() : RecyclerTerms.latest(recyclerId),
+    conditionMeanings(),
   ]);
-  return recycler && { recycler, offer: publicOffer(recycler.offer), terms: termsView(terms) };
+  return recycler && { recycler, offer: publicOffer(recycler.offer), terms: termsView(terms), conditions };
 };
 
 // @desc    The signed-in recycler's offer and terms
@@ -37,6 +40,7 @@ const getOwnTerms = async (req, res) => {
     ok(res, {
       offer: found.recycler.offer || {},
       terms: found.terms,
+      conditions: found.conditions,
       history: versions.map(({ version, createdAt }) => ({ version, publishedAt: createdAt })),
     });
   } catch (error) {
@@ -114,7 +118,7 @@ const getRecyclerTermsForAdmin = async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
     const found = await offerAndTerms(req.params.id);
     if (!found) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
-    ok(res, { offer: found.recycler.offer || {}, terms: found.terms });
+    ok(res, { offer: found.recycler.offer || {}, terms: found.terms, conditions: found.conditions });
   } catch (error) {
     failed(res, error, 'Failed to load the recycler’s terms');
   }
@@ -139,6 +143,7 @@ const getPublicTerms = async (req, res) => {
       recycler: { id: String(found.recycler._id), name: found.recycler.companyName, logo: found.recycler.logo || '' },
       offer: found.offer,
       terms: found.terms,
+      conditions: found.conditions,
     });
   } catch (error) {
     failed(res, error, 'Failed to load the recycler’s terms');

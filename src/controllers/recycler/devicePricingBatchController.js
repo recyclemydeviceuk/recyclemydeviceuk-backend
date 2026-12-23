@@ -3,7 +3,7 @@ const { HTTP_STATUS } = require('../../config/constants');
 const RecyclerDevicePricing = require('../../models/RecyclerDevicePricing');
 const RecyclerPreferences = require('../../models/RecyclerPreferences');
 const Device = require('../../models/Device');
-const { conditionKey } = require('../../services/conditionService');
+const { CONDITION_KEYS, conditionKey } = require('../../config/conditions');
 const { RequestError, route } = require('../../utils/respond');
 
 // @desc    Save prices, which phones are offered, and the sizes and conditions that are switched on
@@ -28,6 +28,7 @@ const batchSaveConfiguration = route(async (req) => {
     pricing.forEach(({ storage, condition, price }) => {
       const amount = Number(price || 0);
       if (!Number.isFinite(amount) || amount < 0) throw new RequestError('Prices must be £0 or more');
+      if (!CONDITION_KEYS.includes(conditionKey(condition))) throw new RequestError('The conditions have changed. Please refresh the page and try again.');
       if (!rows.has(storage)) rows.set(storage, { storage, conditions: {} });
       rows.get(storage).conditions[conditionKey(condition)] = amount;
     });

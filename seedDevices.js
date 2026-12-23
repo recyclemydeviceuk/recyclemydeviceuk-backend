@@ -268,7 +268,7 @@ const seedDevices = async () => {
         images: [device.imageUrl],
         status: 'active',
         storageOptions: ['64GB', '128GB', '256GB', '512GB', '1TB'],
-        conditionOptions: ['Excellent', 'Good', 'Fair', 'Poor']
+        conditionOptions: ['New', 'Working', 'Broken']
       };
     });
 

@@ -10,7 +10,7 @@ router.post('/brands', uploadSingle('logo'), utilities.createBrand);
 router.put('/brands/:id', uploadSingle('logo'), utilities.updateBrand);
 router.delete('/brands/:id', utilities.deleteBrand);
 
-// Every other list works the same way
+// Every other list works the same way. Conditions are fixed, so they can only be edited.
 Object.entries({
   'storage-options': utilities.storageOptions,
   'device-categories': utilities.deviceCategories,
@@ -21,9 +21,9 @@ Object.entries({
   'payment-statuses': utilities.paymentStatuses,
 }).forEach(([path, { list, create, update, remove }]) => {
   router.get(`/${path}`, list);
-  router.post(`/${path}`, create);
   router.put(`/${path}/:id`, update);
-  router.delete(`/${path}/:id`, remove);
+  if (create) router.post(`/${path}`, create);
+  if (remove) router.delete(`/${path}/:id`, remove);
 });
 
 // Older addresses, kept until the new panel is live

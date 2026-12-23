@@ -14,7 +14,7 @@ const Order = require('../../models/Order');
 const OrderStatus = require('../../models/OrderStatus');
 const PaymentStatus = require('../../models/PaymentStatus');
 const StorageOption = require('../../models/StorageOption');
-const { renameConditions } = require('../../services/conditionService');
+const { MAX_WORDS, wordCount } = require('../../config/offer');
 const { RequestError, route } = require('../../utils/respond');
 
 const count = (number, one, many) => `${number} ${number === 1 ? one : many}`;
@@ -93,14 +93,19 @@ const storageOptions = listRoutes(StorageOption, {
   usage: phonesWith('storageOptions'),
 });
 
-const conditions = listRoutes(Condition, {
-  what: 'condition',
-  fields: ['name', 'description', 'order'],
-  sort: { order: 1, name: 1 },
-  prepare: (data) => ({ priceMultiplier: 0.5, ...data }), // required by the model; prices come from recyclers
-  usage: phonesWith('conditionOptions'),
-  rename: (from, to) => renameConditions({ [from]: to }),
-});
+// New, Working and Broken are fixed (config/conditions.js), because prices, phones and orders all share them. Only what
+// each one means can be changed, and it changes for customers, recyclers and admins together.
+const conditionRoutes = listRoutes(Condition, { what: 'condition', fields: ['description'], sort: { order: 1, name: 1 } });
+const conditions = {
+  list: conditionRoutes.list,
+  update: (req, res, next) => {
+    const description = String(req.body.description || '').trim();
+    const problem = !description ? 'Write what this condition means' : wordCount(description) > MAX_WORDS ? `Keep it to ${MAX_WORDS} words or fewer` : '';
+    if (problem) return res.status(HTTP_STATUS.BAD_REQUEST).json({ success: false, message: problem });
+    req.body.description = description;
+    return conditionRoutes.update(req, res, next);
+  },
+};
 
 const deviceCategories = listRoutes(DeviceCategory, {
   what: 'category',

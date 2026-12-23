@@ -10,7 +10,9 @@ const { generateInvoicePDF } = require('../../utils/pdfGenerator');
 const { normalizeEmail } = require('../../services/emailCodes');
 const { useEmailProof } = require('../../services/customerEmailVerification');
 const RecyclerTerms = require('../../models/RecyclerTerms');
+const { conditionKey } = require('../../config/conditions');
 const { publicOffer } = require('../../config/offer');
+const { conditionMeanings } = require('../../services/conditionService');
 const { BEFORE_ARRIVAL, CUSTOMER_TITLES, PACK_SENT, firstStatus } = require('../../config/orderStatuses');
 
 // @desc    Create order (guest/anonymous)
@@ -64,7 +66,7 @@ const createOrder = async (req, res) => {
 
     // A page left open since the choices changed can still send one we no longer have
     const { conditionOptions = [] } = device;
-    if (conditionOptions.length && !conditionOptions.some((name) => name.toLowerCase() === String(deviceCondition).trim().toLowerCase())) {
+    if (conditionOptions.length && !conditionOptions.some((name) => conditionKey(name) === conditionKey(deviceCondition))) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         success: false,
         message: 'Our phone conditions have changed. Please go back to your phone’s page, choose its condition again and check the price.',
@@ -133,7 +135,7 @@ const createOrder = async (req, res) => {
         payPeriod: offer.payPeriod,
         priceHeldDays: offer.priceHeldDays,
         returnFee: offer.returnFee,
-        conditionMeaning: offer.conditions?.[String(deviceCondition).trim().toLowerCase()],
+        conditionMeaning: offer.conditions?.[conditionKey(deviceCondition)] || (await conditionMeanings())[conditionKey(deviceCondition)],
       },
       customerName,
       customerEmail,

@@ -41,8 +41,8 @@ const PARTNERS = [
         + 'Phones it buys are refurbished for reuse or recycled responsibly.',
       usps: ['Cash within 24 hours', 'Free postage', 'Instant quotes', 'Secure transactions', 'UK based'],
     },
-    // Condition prices relative to the Good price.
-    grades: { excellent: 1.1, good: 1, fair: 0.8, poor: 0.55 },
+    // Condition prices relative to the Working price.
+    grades: { new: 1.1, working: 1, broken: 0.55 },
   },
   {
     key: 'syf',
@@ -62,15 +62,15 @@ const PARTNERS = [
         + 'and checks every phone for IMEI status, liquid damage and activation lock.',
       usps: ['Free postage', 'Highest prices', '24/7 support', 'Fast payments', 'UK based'],
     },
-    grades: { excellent: 1.08, good: 1, fair: 0.82, poor: 0.52 },
+    grades: { new: 1.08, working: 1, broken: 0.52 },
   },
 ];
 
-// UK market price for a Good-condition, unlocked phone in its smallest storage, December 2026, in GBP.
+// UK market price (`good`) for a phone in Working condition in its smallest storage, December 2026, in GBP.
 // Sources: current UK recycler quotes (Selltechs Dec 2026 list, Envirofone, FoneFlip, Compare and Recycle,
 // Mozillion) and the two partner shops' own price lists, with obvious outliers smoothed.
 // step = extra paid per storage tier up; 1TB and 2TB tiers pay 1.5x and 2x the step.
-// tiers = explicit Good price per storage tier, when the step rule does not fit.
+// tiers = explicit Working price per storage tier, when the step rule does not fit.
 const MARKET = {
   'iPhone 11': { good: 55, step: 7 },
   'iPhone 11 Pro': { good: 85, step: 10 },
@@ -147,7 +147,7 @@ const MARKET = {
   'Samsung Galaxy S26 FE': { good: 320, step: 30 },
 };
 
-const GRADE_ORDER = ['excellent', 'good', 'fair', 'poor'];
+const GRADE_ORDER = CONDITION_KEYS;
 const SIZE_GB = (s) => (/TB$/i.test(s) ? parseFloat(s) * 1024 : parseFloat(s));
 
 // Stable per-seller, per-model variation of -4%..+4%, so the two sellers' offers differ realistically.
@@ -174,8 +174,8 @@ function goodByStorage(model, storages) {
   });
 }
 
-// Returns [{ storage, network, conditions: { excellent, good, fair, poor } }], strictly increasing
-// across storage sizes and strictly decreasing from excellent to poor.
+// Returns [{ storage, conditions: { new, working, broken } }], strictly increasing
+// across storage sizes and strictly decreasing from new to broken.
 function buildStoragePricing(partner, model, storages) {
   const factor = sellerFactor(partner.key, model);
   const rows = goodByStorage(model, storages).map(([storage, good]) => {
@@ -185,7 +185,7 @@ function buildStoragePricing(partner, model, storages) {
       const hi = conditions[GRADE_ORDER[i - 1]];
       if (conditions[GRADE_ORDER[i]] >= hi) conditions[GRADE_ORDER[i]] = hi - unit(hi);
     }
-    return { storage, network: 'Unlocked', conditions };
+    return { storage, conditions };
   });
   for (let i = 1; i < rows.length; i++) {
     for (const g of GRADE_ORDER) {
@@ -219,6 +219,7 @@ async function main() {
   }
 
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set (add it to .env)');
+const { CONDITION_KEYS, CONDITION_NAMES } = require('./src/config/conditions');
   const Device = require('./src/models/Device');
   const Recycler = require('./src/models/Recycler');
   const RecyclerPreferences = require('./src/models/RecyclerPreferences');
@@ -276,8 +277,7 @@ async function main() {
       {
         $set: {
           enabledStorage: Object.fromEntries(allStorage.map((s) => [s, true])),
-          enabledConditions: { Excellent: true, Good: true, Fair: true, Poor: true },
-          enabledNetworks: { Unlocked: true },
+          enabledConditions: Object.fromEntries(CONDITION_NAMES.map((name) => [name, true])),
           selectedDevices: devices.map((d) => d._id),
         },
       },
@@ -305,7 +305,7 @@ async function main() {
     fs.writeFileSync(file, JSON.stringify(undo, null, 2));
     console.log(`\nUndo record: ${path.relative(__dirname, file)}`);
   } else {
-    console.log('\nSample prices (excellent/good/fair/poor):');
+    console.log('\nSample prices (new/working/broken):');
     printTable(devices.filter((d) => /^(iPhone (11|15|17 Pro Max|Duo)|Samsung Galaxy (S26 Ultra|Z Fold 8))$/.test(d.name)));
   }
   await mongoose.disconnect();
