@@ -23,8 +23,7 @@ const getPreferences = async (req, res) => {
         },
         enabledConditions: {
           'New': true,
-          'Good': true,
-          'Poor': true,
+          'Working': true,
           'Broken': true,
         },
         selectedDevices: [],
@@ -74,8 +73,7 @@ const updatePreferences = async (req, res) => {
         },
         enabledConditions: enabledConditions || {
           'New': true,
-          'Good': true,
-          'Poor': true,
+          'Working': true,
           'Broken': true,
         },
         selectedDevices: selectedDevices || [],

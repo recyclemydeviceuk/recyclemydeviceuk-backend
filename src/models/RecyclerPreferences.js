@@ -26,16 +26,9 @@ const recyclerPreferencesSchema = new mongoose.Schema({
     of: Boolean,
     default: {
       'New': true,
-      'Good': true,
-      'Poor': true,
+      'Working': true,
       'Broken': true,
     },
-  },
-  // Enabled network options
-  enabledNetworks: {
-    type: Map,
-    of: Boolean,
-    default: {},
   },
   // Selected devices (for quick reference)
   selectedDevices: [{

@@ -75,7 +75,7 @@ const validateOrderCreation = [
   body('condition')
     .notEmpty()
     .withMessage('Device condition is required')
-    .isIn(['new', 'good', 'poor', 'broken'])
+    .isIn(['new', 'working', 'broken'])
     .withMessage('Invalid device condition'),
   body('customerName')
     .trim()

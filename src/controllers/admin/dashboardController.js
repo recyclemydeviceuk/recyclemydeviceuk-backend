@@ -1,5 +1,6 @@
 // Admin dashboard stats
 const { HTTP_STATUS } = require('../../config/constants');
+const { BEFORE_ARRIVAL } = require('../../config/orderStatuses');
 
 // @desc    Get admin dashboard statistics
 // @route   GET /api/admin/dashboard/stats
@@ -59,7 +60,7 @@ const getDashboardStats = async (req, res) => {
 
     // Pending orders
     const pendingOrders = await Order.countDocuments({
-      status: 'pending',
+      status: { $in: BEFORE_ARRIVAL },
     });
 
     // Recycler applications waiting for an answer

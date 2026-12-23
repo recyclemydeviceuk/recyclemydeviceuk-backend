@@ -4,6 +4,9 @@ const { contains } = require('../../utils/search');
 const { sendEmail } = require('../../services/email/brevoService');
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
+const Recycler = require('../../models/Recycler');
+const { recyclerScores } = require('../../services/reviewScores');
+const { RequestError, route } = require('../../utils/respond');
 
 // @desc    Get all recyclers
 // @route   GET /api/admin/recyclers
@@ -35,10 +38,11 @@ const getAllRecyclers = async (req, res) => {
       .limit(limit);
 
     const total = await Recycler.countDocuments(filter);
+    const scores = await recyclerScores();
 
     res.status(HTTP_STATUS.OK).json({
       success: true,
-      data: recyclers,
+      data: recyclers.map((recycler) => ({ ...recycler.toJSON(), score: scores.get(String(recycler._id)) || null })),
       pagination: {
         page,
         limit,
@@ -492,6 +496,29 @@ const updateRecycler = async (req, res) => {
   }
 };
 
+// @desc    Save or remove a recycler's score from a public review site
+// @route   PUT /api/admin/recyclers/:id/rating   { source, average, count, url }, or nothing to remove it
+// @access  Private/Admin
+const setOutsideRating = route(async (req) => {
+  const recycler = await Recycler.findById(req.params.id);
+  if (!recycler) throw new RequestError('We can’t find that recycler', HTTP_STATUS.NOT_FOUND);
+
+  const { source, average, count, url } = req.body;
+  if (!source && !average && !count && !url) {
+    recycler.outsideRating = undefined;
+  } else {
+    const stars = Math.round(Number(average) * 10) / 10;
+    const reviews = Number(count);
+    if (!String(source || '').trim()) throw new RequestError('Say which site the score is from');
+    if (!(stars >= 1 && stars <= 5)) throw new RequestError('The score must be between 1 and 5');
+    if (!Number.isInteger(reviews) || reviews < 1) throw new RequestError('Enter how many reviews the score comes from');
+    if (!/^https:\/\/[^\s/]+\.[^\s/]+/i.test(String(url || '').trim())) throw new RequestError('Paste the full link to the reviews, starting with https://');
+    recycler.outsideRating = { source, average: stars, count: reviews, url, updatedAt: new Date() };
+  }
+  await recycler.save();
+  return { data: { outsideRating: recycler.outsideRating?.average ? recycler.outsideRating : null } };
+}, 'Failed to save the score');
+
 // @desc    Delete recycler
 // @route   DELETE /api/admin/recyclers/:id
 // @access  Private/Admin
@@ -565,6 +592,7 @@ module.exports = {
   suspendRecycler,
   activateRecycler,
   updateRecycler,
+  setOutsideRating,
   deleteRecycler,
   toggleActiveStatus,
 };

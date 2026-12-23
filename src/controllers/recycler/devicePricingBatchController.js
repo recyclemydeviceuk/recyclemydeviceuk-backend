@@ -6,16 +6,16 @@ const Device = require('../../models/Device');
 const { conditionKey } = require('../../services/conditionService');
 const { RequestError, route } = require('../../utils/respond');
 
-// @desc    Save prices, which phones are offered, and the sizes, conditions and networks that are switched on
+// @desc    Save prices, which phones are offered, and the sizes and conditions that are switched on
 // @route   POST /api/recycler/device-config/batch-save
 // @access  Private/Recycler
 //
-// devicePricing: [{ deviceId, pricing: [{ storage, network, condition, price }] }] - phones to offer at these prices
+// devicePricing: [{ deviceId, pricing: [{ storage, condition, price }] }] - phones to offer at these prices
 // removedDevices: [deviceId] - phones to stop offering. Their prices are kept in case they come back.
 // Phones in neither list are left as they are, so saving one page never changes another.
 const batchSaveConfiguration = route(async (req) => {
   const recyclerId = req.user.id;
-  const { devicePricing = [], removedDevices = [], enabledStorage, enabledConditions, enabledNetworks } = req.body;
+  const { devicePricing = [], removedDevices = [], enabledStorage, enabledConditions } = req.body;
   if (!Array.isArray(devicePricing) || !Array.isArray(removedDevices)) {
     throw new RequestError('The prices were not sent correctly. Please refresh the page and try again.');
   }
@@ -25,12 +25,11 @@ const batchSaveConfiguration = route(async (req) => {
     if (!known.has(String(deviceId))) throw new RequestError('One of these phones is no longer listed. Please refresh the page.');
 
     const rows = new Map();
-    pricing.forEach(({ storage, network, condition, price }) => {
+    pricing.forEach(({ storage, condition, price }) => {
       const amount = Number(price || 0);
       if (!Number.isFinite(amount) || amount < 0) throw new RequestError('Prices must be £0 or more');
-      const key = `${storage}||${network || 'Unlocked'}`;
-      if (!rows.has(key)) rows.set(key, { storage, network: network || 'Unlocked', conditions: {} });
-      rows.get(key).conditions[conditionKey(condition)] = amount;
+      if (!rows.has(storage)) rows.set(storage, { storage, conditions: {} });
+      rows.get(storage).conditions[conditionKey(condition)] = amount;
     });
     return { deviceId, storagePricing: [...rows.values()] };
   });
@@ -45,7 +44,6 @@ const batchSaveConfiguration = route(async (req) => {
   const preferences = (await RecyclerPreferences.findOne({ recyclerId })) || new RecyclerPreferences({ recyclerId });
   if (enabledStorage) preferences.enabledStorage = enabledStorage;
   if (enabledConditions) preferences.enabledConditions = enabledConditions;
-  if (enabledNetworks) preferences.enabledNetworks = enabledNetworks;
   const removed = new Set(removedDevices.map(String));
   preferences.selectedDevices = [
     ...new Set([...preferences.selectedDevices.map(String), ...updates.map(({ deviceId }) => String(deviceId))]),
@@ -64,21 +62,20 @@ const getConfiguration = async (req, res) => {
 
     // Get preferences
     let preferences = await RecyclerPreferences.findOne({ recyclerId })
-      .populate('selectedDevices', 'name brand image storageOptions conditionOptions networkOptions');
+      .populate('selectedDevices', 'name brand image storageOptions conditionOptions');
 
     if (!preferences) {
       preferences = await RecyclerPreferences.create({
         recyclerId,
         enabledStorage: {},
         enabledConditions: {},
-        enabledNetworks: {},
         selectedDevices: [],
       });
     }
 
     // Get all pricing for this recycler
     const allPricing = await RecyclerDevicePricing.find({ recyclerId })
-      .populate('deviceId', 'name brand image storageOptions conditionOptions networkOptions');
+      .populate('deviceId', 'name brand image storageOptions conditionOptions');
 
     // Transform pricing to frontend format with sync to current device options
     const pricingByDevice = {};
@@ -105,40 +102,28 @@ const getConfiguration = async (req, res) => {
       // Get current device options
       const currentStorageOptions = device.storageOptions || [];
       const currentConditionOptions = device.conditionOptions || [];
-      const currentNetworkOptions = device.networkOptions && device.networkOptions.length > 0
-        ? device.networkOptions
-        : ['Unlocked'];
       
-      // Build a map of existing pricing for quick lookup (storage+network+condition)
+      // Build a map of existing pricing for quick lookup (storage+condition)
       const existingPricingMap = {};
       pricing.storagePricing.forEach(sp => {
         const conditions = sp.conditions instanceof Map ? 
           Object.fromEntries(sp.conditions) : sp.conditions;
-        const networkKey = (sp.network || 'Unlocked').toLowerCase();
         
         Object.keys(conditions).forEach(conditionKey => {
-          const key = `${sp.storage.toLowerCase()}-${networkKey}-${conditionKey.toLowerCase()}`;
+          const key = `${sp.storage.toLowerCase()}-${conditionKey.toLowerCase()}`;
           existingPricingMap[key] = conditions[conditionKey];
         });
       });
       
-      // Build synced pricing array (3D: storage × network × condition)
+      // Build synced pricing array (storage × condition)
       const syncedPricingArray = [];
       
       currentStorageOptions.forEach(storage => {
-        currentNetworkOptions.forEach(network => {
-          currentConditionOptions.forEach(condition => {
-            const conditionKey = condition.toLowerCase();
-            const networkKeyLower = network.toLowerCase();
-            const lookupKey = `${storage.toLowerCase()}-${networkKeyLower}-${conditionKey}`;
-            const existingPrice = existingPricingMap[lookupKey];
-            
-            syncedPricingArray.push({
-              condition,
-              storage,
-              network,
-              price: existingPrice !== undefined ? existingPrice : 0,
-            });
+        currentConditionOptions.forEach(condition => {
+          syncedPricingArray.push({
+            condition,
+            storage,
+            price: existingPricingMap[`${storage.toLowerCase()}-${condition.toLowerCase()}`] ?? 0,
           });
         });
       });
@@ -154,8 +139,6 @@ const getConfiguration = async (req, res) => {
             Object.fromEntries(preferences.enabledStorage) : preferences.enabledStorage,
           enabledConditions: preferences.enabledConditions instanceof Map ? 
             Object.fromEntries(preferences.enabledConditions) : preferences.enabledConditions,
-          enabledNetworks: preferences.enabledNetworks instanceof Map ? 
-            Object.fromEntries(preferences.enabledNetworks) : (preferences.enabledNetworks || {}),
           selectedDevices: preferences.selectedDevices,
         },
         pricingByDevice,

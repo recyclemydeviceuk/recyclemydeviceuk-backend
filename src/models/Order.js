@@ -67,10 +67,6 @@ const orderSchema = new mongoose.Schema({
   storage: {
     type: String,
   },
-  network: {
-    type: String,
-    default: 'Unlocked',
-  },
   postageOption: {
     type: String,
     enum: ['print_label', 'send_pack'],
@@ -125,6 +121,12 @@ const orderSchema = new mongoose.Schema({
       type: String,
       enum: ['customer', 'recycler', 'admin'],
     },
+  }],
+  // Emails asking the customer to post the phone: which day's, and when it went. See services/reminderService.js.
+  reminders: [{
+    _id: false,
+    day: Number,
+    sentAt: Date,
   }],
   // When the recycler first moved the order to a stage where they have the phone. Monthly accounts count this.
   receivedAt: {

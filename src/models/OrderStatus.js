@@ -38,6 +38,11 @@ const orderStatusSchema = new mongoose.Schema({
     type: Boolean,
     default: false,
   },
+  // Whether the customer gets an email at this stage. A new offer has its own email, so its stage doesn't.
+  emailCustomer: {
+    type: Boolean,
+    default: true,
+  },
   isActive: {
     type: Boolean,
     default: true,

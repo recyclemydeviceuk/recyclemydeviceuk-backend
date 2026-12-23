@@ -2,6 +2,7 @@
 const Order = require('../models/Order');
 const Recycler = require('../models/Recycler');
 const Settings = require('../models/Settings');
+const { TEST } = require('../config/orderStatuses');
 
 const TIMEZONE = 'Europe/London';
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -18,7 +19,7 @@ const feesFor = (month, fees) =>
 /** Counts orders by the month of one of their dates. */
 const countBy = (dateField, match, extra = {}) =>
   Order.aggregate([
-    { $match: { ...match, [dateField]: { $type: 'date' } } },
+    { $match: { ...match, status: { $ne: TEST }, [dateField]: { $type: 'date' } } },
     {
       $group: {
         _id: {
@@ -97,7 +98,7 @@ const monthOrders = async (month, { recyclerId } = {}) => {
   const fields = ['createdAt', 'receivedAt', 'completedAt'];
 
   const [orders, settings] = await Promise.all([
-    Order.find({ ...(recyclerId && { recyclerId }), $or: fields.map((field) => ({ [field]: range })) })
+    Order.find({ ...(recyclerId && { recyclerId }), status: { $ne: TEST }, $or: fields.map((field) => ({ [field]: range })) })
       .sort({ createdAt: 1 })
       .populate('recyclerId', 'companyName')
       .lean(),

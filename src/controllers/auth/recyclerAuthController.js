@@ -652,6 +652,7 @@ const updateRecyclerProfile = async (req, res) => {
 const getRecyclerStats = async (req, res) => {
   try {
     const Order = require('../../models/Order');
+    const { CLOSED } = require('../../config/orderStatuses');
 
     const recyclerId = req.user._id;
 
@@ -663,7 +664,7 @@ const getRecyclerStats = async (req, res) => {
     });
     const pendingOrders = await Order.countDocuments({ 
       recyclerId, 
-      status: { $in: ['pending', 'processing'] }
+      status: { $nin: CLOSED }
     });
 
     // Calculate total earnings

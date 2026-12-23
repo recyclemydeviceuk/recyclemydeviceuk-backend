@@ -1,5 +1,6 @@
 // Recycler dashboard
 const { HTTP_STATUS } = require('../../config/constants');
+const { BEFORE_ARRIVAL, CANCELLED, CLOSED, COMPLETED, TEST } = require('../../config/orderStatuses');
 
 // @desc    Get recycler dashboard statistics
 // @route   GET /api/recycler/dashboard/stats
@@ -12,16 +13,15 @@ const getDashboardStats = async (req, res) => {
 
     const recyclerId = req.user.id || req.user._id;
 
-    // Get total orders
-    const totalOrders = await Order.countDocuments({ recyclerId });
-
-    // Get orders by status
-    const [pending, processing, completed, cancelled] = await Promise.all([
-      Order.countDocuments({ recyclerId, status: 'pending' }),
-      Order.countDocuments({ recyclerId, status: 'processing' }),
-      Order.countDocuments({ recyclerId, status: 'completed' }),
-      Order.countDocuments({ recyclerId, status: 'cancelled' }),
+    // Orders by status. Test orders aren't counted.
+    const [totalOrders, pending, completed, cancelled, active] = await Promise.all([
+      Order.countDocuments({ recyclerId, status: { $ne: TEST } }),
+      Order.countDocuments({ recyclerId, status: { $in: BEFORE_ARRIVAL } }),
+      Order.countDocuments({ recyclerId, status: COMPLETED }),
+      Order.countDocuments({ recyclerId, status: CANCELLED }),
+      Order.countDocuments({ recyclerId, status: { $nin: CLOSED } }),
     ]);
+    const processing = active - pending;
 
     // Calculate revenue
     const revenueData = await Order.aggregate([
@@ -47,7 +47,7 @@ const getDashboardStats = async (req, res) => {
       {
         $match: {
           recyclerId: new mongoose.Types.ObjectId(recyclerId),
-          status: { $nin: ['completed', 'cancelled'] },
+          status: { $nin: CLOSED },
         },
       },
       {
@@ -85,8 +85,8 @@ const getDashboardStats = async (req, res) => {
     const thisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const [ordersThisMonth, ordersLastMonth] = await Promise.all([
-      Order.countDocuments({ recyclerId, createdAt: { $gte: thisMonth } }),
-      Order.countDocuments({ recyclerId, createdAt: { $gte: lastMonth, $lt: thisMonth } }),
+      Order.countDocuments({ recyclerId, status: { $ne: TEST }, createdAt: { $gte: thisMonth } }),
+      Order.countDocuments({ recyclerId, status: { $ne: TEST }, createdAt: { $gte: lastMonth, $lt: thisMonth } }),
     ]);
 
     res.status(HTTP_STATUS.OK).json({
@@ -98,7 +98,7 @@ const getDashboardStats = async (req, res) => {
           processing,
           completed,
           cancelled,
-          active: totalOrders - completed - cancelled,
+          active,
           thisMonth: ordersThisMonth,
           lastMonth: ordersLastMonth,
         },

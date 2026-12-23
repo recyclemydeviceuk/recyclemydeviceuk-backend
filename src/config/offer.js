@@ -14,7 +14,7 @@ const PAY_PERIODS = {
 const PRICE_HELD_DAYS = [7, 10, 14, 21, 28];
 
 // The conditions customers choose from. A recycler can say in its own words what each one means to it.
-const CONDITION_KEYS = ['new', 'good', 'poor', 'broken'];
+const CONDITION_KEYS = ['new', 'working', 'broken'];
 const MAX_CONDITION_TEXT = 500;
 
 // What a recycler writes for each condition, and under each heading of its terms, stays short enough to read in a listing

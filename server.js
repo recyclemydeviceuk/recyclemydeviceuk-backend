@@ -3,6 +3,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const app = require('./src/app');
 const logger = require('./src/utils/logger');
+const { startReminders } = require('./src/services/reminderService');
 
 // Configuration
 const PORT = process.env.PORT || 5000;
@@ -97,6 +98,7 @@ const startServer = async () => {
       logger.info(`📚 API Docs: http://localhost:${PORT}/api`);
       logger.info(`✅ Health Check: http://localhost:${PORT}/api/health`);
       logger.info('='.repeat(50));
+      startReminders();
     });
 
     // Handle server errors

@@ -1,5 +1,6 @@
 // Orders management
 const { HTTP_STATUS, PAGINATION } = require('../../config/constants');
+const { BEFORE_ARRIVAL } = require('../../config/orderStatuses');
 const { contains } = require('../../utils/search');
 const { sendNewOrderToRecycler } = require('../../services/email/orderEmails');
 const { moveOrder, moveOrders } = require('../../services/orderProgress');
@@ -71,8 +72,8 @@ const getAllOrders = async (req, res) => {
     ]);
     const totalRevenue = Math.floor(revenueResult[0]?.total || 0);
 
-    // Count pending orders
-    const pendingFilter = { $and: [filter, { status: 'pending' }] };
+    // Orders whose phone hasn't arrived yet
+    const pendingFilter = { $and: [filter, { status: { $in: BEFORE_ARRIVAL } }] };
     const pendingCount = await Order.countDocuments(pendingFilter);
 
     res.status(HTTP_STATUS.OK).json({
@@ -185,7 +186,7 @@ const updateOrderStatus = async (req, res) => {
 
 const EDITABLE = [
   'customerName', 'customerEmail', 'customerPhone', 'address', 'city', 'postcode',
-  'deviceCondition', 'storage', 'network', 'postageOption', 'amount', 'trackingNumber',
+  'deviceCondition', 'storage', 'postageOption', 'amount', 'trackingNumber',
 ];
 
 // @desc    Correct an order's details

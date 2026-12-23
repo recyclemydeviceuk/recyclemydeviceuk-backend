@@ -11,6 +11,7 @@ const { normalizeEmail } = require('../../services/emailCodes');
 const { useEmailProof } = require('../../services/customerEmailVerification');
 const RecyclerTerms = require('../../models/RecyclerTerms');
 const { publicOffer } = require('../../config/offer');
+const { BEFORE_ARRIVAL, CUSTOMER_TITLES, PACK_SENT, firstStatus } = require('../../config/orderStatuses');
 
 // @desc    Create order (guest/anonymous)
 // @route   POST /api/customer/orders
@@ -26,7 +27,6 @@ const createOrder = async (req, res) => {
       recyclerId,
       deviceCondition,
       storage,
-      network,
       postageOption,
       amount,
       customerName,
@@ -59,6 +59,15 @@ const createOrder = async (req, res) => {
       return res.status(HTTP_STATUS.NOT_FOUND).json({
         success: false,
         message: 'Device not found',
+      });
+    }
+
+    // A page left open since the choices changed can still send one we no longer have
+    const { conditionOptions = [] } = device;
+    if (conditionOptions.length && !conditionOptions.some((name) => name.toLowerCase() === String(deviceCondition).trim().toLowerCase())) {
+      return res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        message: 'Our phone conditions have changed. Please go back to your phone’s page, choose its condition again and check the price.',
       });
     }
 
@@ -106,6 +115,7 @@ const createOrder = async (req, res) => {
     }
 
     // Create order
+    const status = firstStatus(postage);
     const order = await Order.create({
       orderNumber,
       deviceId,
@@ -114,7 +124,6 @@ const createOrder = async (req, res) => {
       recyclerName: recycler.companyName, // Store recycler name for search
       deviceCondition,
       storage,
-      network: network || 'Unlocked',
       postageOption: postage,
       amount,
       ...(req.body.acceptedTerms === true && {
@@ -132,9 +141,9 @@ const createOrder = async (req, res) => {
       address,
       city,
       postcode,
-      status: 'pending',
+      status,
       paymentStatus: 'pending',
-      statusHistory: [{ status: 'pending', at: new Date(), by: 'customer' }],
+      statusHistory: [{ status, at: new Date(), by: 'customer' }],
     });
 
     // Generate PDF invoice
@@ -151,10 +160,9 @@ const createOrder = async (req, res) => {
         deviceName: device.name,
         deviceCondition,
         storage,
-        network: network || 'Unlocked',
-        postageOption: postageOption || 'print_label',
+        postageOption: postage,
         amount,
-        status: 'pending',
+        status,
         paymentStatus: 'pending',
         createdAt: order.createdAt,
       });
@@ -203,7 +211,6 @@ const trackingView = async (order) => {
     orderNumber: order.orderNumber,
     device: { name: order.deviceId?.name || order.deviceName, image: order.deviceId?.image || '' },
     storage: order.storage,
-    network: order.network,
     condition: titleCase(order.deviceCondition),
     amount: order.amount,
     postageOption: order.postageOption,
@@ -217,13 +224,15 @@ const trackingView = async (order) => {
     status: {
       name: order.status,
       label: status?.label || order.status,
+      title: CUSTOMER_TITLES[order.status] || status?.label || order.status,
       description: status?.description || '',
       nextSteps: status?.nextSteps || '',
     },
     sent: order.customerSent?.answer ? { answer: order.customerSent.answer, at: order.customerSent.answeredAt } : null,
     trackingNumber: order.trackingNumber || '',
-    canAnswer: order.status === 'pending',
+    canAnswer: BEFORE_ARRIVAL.includes(order.status),
     placedAt: order.createdAt,
+    packSentAt: order.statusHistory?.find(({ status: name }) => name === PACK_SENT)?.at || null,
     receivedAt: order.receivedAt || null,
     completedAt: order.completedAt || null,
   };
@@ -279,7 +288,7 @@ const answerSent = async (req, res) => {
 
     const order = await findForTracking(req.params.orderNumber);
     if (!order) return res.status(HTTP_STATUS.NOT_FOUND).json(ORDER_NOT_FOUND);
-    if (order.status !== 'pending') {
+    if (!BEFORE_ARRIVAL.includes(order.status)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         success: false,
         message: 'This order has already moved on, so you don’t need to tell us.',
@@ -378,11 +387,8 @@ const getPriceQuote = async (req, res) => {
       case 'new':
         priceMultiplier = 1;
         break;
-      case 'good':
+      case 'working':
         priceMultiplier = 0.85;
-        break;
-      case 'poor':
-        priceMultiplier = 0.7;
         break;
       case 'broken':
         priceMultiplier = 0.5;
@@ -443,8 +449,8 @@ const cancelOrder = async (req, res) => {
       });
     }
 
-    // Only allow cancellation if order is still pending
-    if (order.status !== 'pending') {
+    // Only allow cancellation while the customer still has the phone
+    if (!BEFORE_ARRIVAL.includes(order.status)) {
       return res.status(HTTP_STATUS.BAD_REQUEST).json({
         success: false,
         message: 'Order cannot be cancelled at this stage',

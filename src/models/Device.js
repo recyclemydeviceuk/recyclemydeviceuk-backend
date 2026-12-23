@@ -82,13 +82,8 @@ const deviceSchema = new mongoose.Schema({
     type: String,
     trim: true,
   }],
-  // Admin-managed condition options (e.g., ['New', 'Good', 'Poor', 'Broken'])
+  // Admin-managed condition options (e.g., ['New', 'Working', 'Broken'])
   conditionOptions: [{
-    type: String,
-    trim: true,
-  }],
-  // Admin-managed network options (e.g., ['Unlocked', 'Locked', 'EE', 'Vodafone'])
-  networkOptions: [{
     type: String,
     trim: true,
   }],

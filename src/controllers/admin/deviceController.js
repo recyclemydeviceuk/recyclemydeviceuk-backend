@@ -90,7 +90,7 @@ const PHONE_RULES = {
   specs: cleanSpecs,
   related: uniqueIds,
 };
-const PHONE_FIELDS = ['name', 'brand', 'category', 'image', 'images', 'storageOptions', 'conditionOptions', 'networkOptions', 'specifications', 'status'];
+const PHONE_FIELDS = ['name', 'brand', 'category', 'image', 'images', 'storageOptions', 'conditionOptions', 'specifications', 'status'];
 
 const saveDevice = async (device, body) => {
   device.set({

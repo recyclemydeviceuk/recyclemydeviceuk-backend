@@ -80,10 +80,18 @@ const recyclerSchema = new mongoose.Schema({
     // What each condition means to this recycler, in its own words. Empty means the site's standard wording.
     conditions: {
       new: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
-      good: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
-      poor: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
+      working: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
       broken: { type: String, trim: true, maxlength: MAX_CONDITION_TEXT },
     },
+  },
+  // The company's score on a public review site, copied from there by an admin. Shown beside its offers with a link to
+  // it, so customers can check it. Reviews written on our own site are counted separately.
+  outsideRating: {
+    source: { type: String, trim: true, maxlength: 30 },
+    average: { type: Number, min: 1, max: 5 },
+    count: { type: Number, min: 1 },
+    url: { type: String, trim: true, maxlength: 500 },
+    updatedAt: Date,
   },
   businessHours: {
     monday: { open: String, close: String },

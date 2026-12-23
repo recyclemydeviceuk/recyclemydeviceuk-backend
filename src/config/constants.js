@@ -40,8 +40,7 @@ const PAYMENT_METHODS = {
 // Device Conditions
 const DEVICE_CONDITIONS = {
   NEW: 'new',
-  GOOD: 'good',
-  POOR: 'poor',
+  WORKING: 'working',
   BROKEN: 'broken',
 };
 

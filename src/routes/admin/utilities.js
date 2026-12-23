@@ -13,7 +13,6 @@ router.delete('/brands/:id', utilities.deleteBrand);
 // Every other list works the same way
 Object.entries({
   'storage-options': utilities.storageOptions,
-  'network-options': utilities.networkOptions,
   'device-categories': utilities.deviceCategories,
   conditions: utilities.conditions,
   'blog-categories': utilities.blogCategories,

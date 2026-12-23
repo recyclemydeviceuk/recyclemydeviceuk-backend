@@ -6,6 +6,7 @@ const Recycler = require('../models/Recycler');
 const { HTTP_STATUS } = require('../config/constants');
 const { sendOfferAnswer, sendRevisedOffer } = require('../services/email/orderEmails');
 const { moveOrder } = require('../services/orderProgress');
+const { PAYMENT_PENDING, REVALUED, REVALUE_REJECTED } = require('../config/orderStatuses');
 const { uploadMultipleFiles } = require('../services/storage/s3Service');
 const crypto = require('crypto');
 
@@ -88,8 +89,7 @@ const createCounterOffer = async (req, res) => {
       status: 'pending',
     });
 
-    // Update order status to counter_offer_pending
-    await moveOrder(order, 'counter_offer_pending', { by: 'recycler', silent: true }); // the email below covers it
+    await moveOrder(order, REVALUED, { by: 'recycler', silent: true }); // the email below covers it
 
     sendRevisedOffer(counterOffer, order); // never throws
 
@@ -185,12 +185,12 @@ const acceptCounterOffer = async (req, res) => {
     counterOffer.customerNotes = customerNotes;
     await counterOffer.save();
 
-    // Update order with new price (keep status unchanged)
+    // Update the order with the new price. It now waits for the recycler to pay, unless the recycler has already moved it on.
     const order = await Order.findById(counterOffer.orderId);
     if (order) {
       order.amount = counterOffer.amendedPrice;
-      // Note: Order status is NOT changed - recycler manages status separately
       await order.save();
+      if (order.status === REVALUED) await moveOrder(order, PAYMENT_PENDING, { by: 'customer', silent: true }); // the email below covers it
     }
 
     sendOfferAnswer(counterOffer, await Recycler.findById(counterOffer.createdBy).select('companyName email')); // never throws
@@ -240,8 +240,8 @@ const declineCounterOffer = async (req, res) => {
     counterOffer.customerNotes = customerNotes;
     await counterOffer.save();
 
-    // Note: Order status is NOT changed when counter offer is declined
-    // Recycler will manage the order status separately
+    const order = await Order.findById(counterOffer.orderId);
+    if (order?.status === REVALUED) await moveOrder(order, REVALUE_REJECTED, { by: 'customer', silent: true }); // the email below covers it
 
     sendOfferAnswer(counterOffer, await Recycler.findById(counterOffer.createdBy).select('companyName email')); // never throws
 

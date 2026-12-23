@@ -7,7 +7,7 @@ const { route } = require('../../utils/respond');
 const { slugify } = require('../../utils/slug');
 
 const PHONE_FIELDS =
-  'name slug oldSlugs brand category image imageAlt gallery heading description content specs faqs related links seo storageOptions conditionOptions networkOptions updatedAt';
+  'name slug oldSlugs brand category image imageAlt gallery heading description content specs faqs related links seo storageOptions conditionOptions updatedAt';
 const POST_FIELDS = 'title slug oldSlugs excerpt image imageAlt category author featured publishedAt updatedAt readTime phones tags canonical noindex';
 const PAGE_FIELDS = '-_id kind path oldPaths name template heading intro content image imageAlt blocks brand phones faqs links seo publishedAt updatedAt';
 

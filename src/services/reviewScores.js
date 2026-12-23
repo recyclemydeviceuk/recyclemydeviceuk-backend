@@ -12,6 +12,10 @@ const recyclerScores = async () => {
   return new Map(rows.map(({ _id, average, count }) => [String(_id), { average: oneDecimal(average), count }]));
 };
 
+/** A recycler's score on a public review site, for the replies the website reads. Nothing when the admin hasn't added one. */
+const outsideRating = ({ outsideRating: rating } = {}) =>
+  rating?.average ? { outsideRating: { source: rating.source, average: rating.average, count: rating.count, url: rating.url } } : {};
+
 /** The score for the whole site, with how many reviews gave each number of stars. */
 const overallScore = async (match = {}) => {
   const rows = await Review.aggregate([
@@ -27,4 +31,4 @@ const overallScore = async (match = {}) => {
   };
 };
 
-module.exports = { overallScore, recyclerScores };
+module.exports = { outsideRating, overallScore, recyclerScores };

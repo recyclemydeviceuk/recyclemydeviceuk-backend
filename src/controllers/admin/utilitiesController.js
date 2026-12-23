@@ -1,4 +1,4 @@
-// The lists an admin looks after: brands, conditions, sizes, networks, categories and statuses.
+// The lists an admin looks after: brands, conditions, sizes, categories and statuses.
 // Signed-in admins only, see routes/index.js.
 const { HTTP_STATUS } = require('../../config/constants');
 const { uploadToS3, deleteFromS3 } = require('../../config/aws');
@@ -10,7 +10,6 @@ const Device = require('../../models/Device');
 const DeviceCategory = require('../../models/DeviceCategory');
 const FAQ = require('../../models/FAQ');
 const FAQCategory = require('../../models/FAQCategory');
-const NetworkOption = require('../../models/NetworkOption');
 const Order = require('../../models/Order');
 const OrderStatus = require('../../models/OrderStatus');
 const PaymentStatus = require('../../models/PaymentStatus');
@@ -94,13 +93,6 @@ const storageOptions = listRoutes(StorageOption, {
   usage: phonesWith('storageOptions'),
 });
 
-const networkOptions = listRoutes(NetworkOption, {
-  what: 'network',
-  fields: ['name', 'category', 'order'],
-  sort: { category: 1, order: 1, name: 1 },
-  usage: phonesWith('networkOptions'),
-});
-
 const conditions = listRoutes(Condition, {
   what: 'condition',
   fields: ['name', 'description', 'order'],
@@ -149,7 +141,7 @@ const statusList = (field, what, extraFields) => ({
     return used ? `${count(used, 'order has', 'orders have')} this status` : '';
   },
 });
-const orderStatuses = listRoutes(OrderStatus, statusList('status', 'order status', ['emailMessage', 'nextSteps', 'phoneReceived']));
+const orderStatuses = listRoutes(OrderStatus, statusList('status', 'order status', ['emailMessage', 'nextSteps', 'phoneReceived', 'emailCustomer']));
 const paymentStatuses = listRoutes(PaymentStatus, statusList('paymentStatus', 'payment status', []));
 
 // ===== Brands, which can have a logo =====
@@ -216,7 +208,6 @@ module.exports = {
   conditions,
   deviceCategories,
   faqCategories,
-  networkOptions,
   orderStatuses,
   paymentStatuses,
   storageOptions,

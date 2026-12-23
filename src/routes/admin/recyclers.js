@@ -9,6 +9,7 @@ const {
   suspendRecycler,
   activateRecycler,
   updateRecycler,
+  setOutsideRating,
   deleteRecycler,
   toggleActiveStatus,
 } = require('../../controllers/admin/recyclerController');
@@ -23,6 +24,7 @@ router.get('/', getAllRecyclers);
 router.get('/:id', getRecyclerById);
 router.get('/:id/terms', getRecyclerTermsForAdmin);
 router.put('/:id', updateRecycler);
+router.put('/:id/rating', setOutsideRating);
 router.put('/:id/approve', approveRecycler);
 router.put('/:id/reject', rejectRecycler);
 router.patch('/:id/suspend', suspendRecycler);

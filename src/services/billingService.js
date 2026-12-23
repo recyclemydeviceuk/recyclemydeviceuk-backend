@@ -10,6 +10,7 @@ const Order = require('../models/Order');
 const Recycler = require('../models/Recycler');
 const Settings = require('../models/Settings');
 const { feesFor, monthOf } = require('./accountsService');
+const { TEST } = require('../config/orderStatuses');
 
 const KIND_LABEL = { order: 'Orders placed', received: 'Phones received' };
 const round = (value) => Math.round(value * 100) / 100;
@@ -20,7 +21,7 @@ const syncCharges = async () => {
   const settings = await Settings.current();
   const start = startOf(settings);
 
-  const orders = await Order.find({ $or: [{ createdAt: { $gte: start } }, { receivedAt: { $gte: start } }] })
+  const orders = await Order.find({ status: { $ne: TEST }, $or: [{ createdAt: { $gte: start } }, { receivedAt: { $gte: start } }] })
     .select('orderNumber recyclerId createdAt receivedAt')
     .lean();
   const existing = await Charge.find({ orderId: { $in: orders.map(({ _id }) => _id) } }).select('orderId kind').lean();
@@ -57,7 +58,11 @@ const syncCharges = async () => {
     }
   }
 
-  // An order moved back to "pending" no longer has its phone. Its phone fee goes, unless it is already on an invoice.
+  // An order marked as a test is never charged for. Fees already on an invoice stay there.
+  const tests = await Order.find({ status: TEST }).distinct('_id');
+  if (tests.length) await Charge.deleteMany({ orderId: { $in: tests }, invoiceId: null });
+
+  // An order moved back to "Awaiting Device" no longer has its phone. Its phone fee goes, unless it is already on an invoice.
   const phoneFees = await Charge.find({ kind: 'received', invoiceId: null }).select('orderId').lean();
   if (phoneFees.length) {
     const stillThere = new Set(

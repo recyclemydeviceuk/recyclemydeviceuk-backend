@@ -1,6 +1,7 @@
 // Every email about an order. Sending never throws: an email problem must not undo an order change.
 const logger = require('../../utils/logger');
 const { titleCase } = require('../../utils/titleCase');
+const { ACTION_REQUIRED, COMPLETED, CUSTOMER_TITLES } = require('../../config/orderStatuses');
 const { sendEmail } = require('./brevoService');
 const { button, details, emailLayout, escapeHtml, money, multiline, paragraph, siteUrl } = require('./layout');
 
@@ -13,7 +14,6 @@ const phoneRows = (order) => [
   ['Order number', order.orderNumber],
   ['Phone', order.deviceName],
   ['Storage', order.storage],
-  ['Network', order.network === 'Unlocked' ? '' : order.network],
   ['Condition', titleCase(order.deviceCondition)],
 ];
 
@@ -87,27 +87,65 @@ const sendNewOrderToRecycler = (order, recycler) =>
     'sendNewOrderToRecycler'
   );
 
-// Words used when the panel has none of its own for a status
-const STANDARD_MESSAGES = {
-  processing: 'Your phone has arrived and is being checked.',
-  completed: 'Your phone has been checked and accepted, and your payment has been sent.',
-  cancelled: 'Your order has been cancelled.',
+const longDate = (date) => new Date(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/London' });
+
+const REMINDERS = {
+  1: { subject: (phone) => `Ready to send your ${phone}?`, title: 'Ready to send your phone?' },
+  3: { subject: (phone) => `Don’t forget to send your ${phone}`, title: 'Don’t forget to send your phone' },
+  7: { subject: (phone) => `Last reminder to send your ${phone}`, title: 'Your phone hasn’t been sent yet' },
+};
+
+/** To the customer, when they haven't said the phone is in the post. `day` is 1, 3 or 7, see services/reminderService.js. */
+const sendPhoneReminder = (order, day, now = new Date()) => {
+  const { subject, title } = REMINDERS[day];
+  const phone = order.deviceName || 'phone';
+  const held = order.offerTerms?.priceHeldDays;
+  const heldUntil = held && new Date(order.createdAt.getTime() + held * 86400000);
+  const pack = order.postageOption === 'send_pack';
+  return send(
+    {
+      to: order.customerEmail,
+      subject: subject(phone),
+      html: emailLayout({
+        title,
+        body: [
+          paragraph(`Hello ${escapeHtml(order.customerName)},`),
+          paragraph(
+            `<strong>${escapeHtml(order.recyclerName || 'Your chosen recycler')}</strong> is waiting for your ${escapeHtml(phone)}. You’ll be paid <strong>${money(order.amount)}</strong> once it has arrived and been checked.`
+          ),
+          heldUntil > now ? paragraph(`Your price is held until <strong>${longDate(heldUntil)}</strong>, so post it in good time.`) : '',
+          `<ol style="margin: 0 0 24px; padding-left: 20px; color: #40464b; font-size: 15px;">
+            <li style="margin-bottom: 8px;">Back up your phone, sign out of iCloud, Google or Samsung, then reset it.</li>
+            <li>${pack ? 'Put it in your postage pack and post it.' : 'Pack it safely and send it with the free label.'}</li>
+          </ol>`,
+          details([...phoneRows(order), ['You get', money(order.amount)]]),
+          `<h2 style="margin: 0 0 12px; font-size: 18px;">Already sent it?</h2>`,
+          paragraph('Tell us and we’ll stop reminding you.'),
+          `<div>${button('Yes, I’ve sent it', trackUrl(order, 'yes'))}${button('See my order', trackUrl(order), { outline: true })}</div>`,
+          day === 7 ? paragraph('This is our last reminder. If you’ve changed your mind, email us at the address below and we’ll cancel your order.') : '',
+        ].join('\n'),
+      }),
+    },
+    'sendPhoneReminder'
+  );
 };
 
 /** To the customer, when the order moves to a new stage. `status` is the OrderStatus record. */
 const sendStatusUpdate = (order, status, { notes } = {}) => {
-  const done = status.name === 'completed';
+  const done = status.name === COMPLETED;
+  const title = CUSTOMER_TITLES[status.name] || `Your order is now: ${status.label}`;
   return send(
     {
       to: order.customerEmail,
-      subject: `Order ${order.orderNumber}: ${status.label}`,
+      subject: `Order ${order.orderNumber}: ${title}`,
       html: emailLayout({
-        title: done ? 'Your order is complete' : `Your order is now: ${status.label}`,
+        title,
         body: [
           paragraph(`Hello ${escapeHtml(order.customerName)},`),
-          paragraph(multiline(status.emailMessage || STANDARD_MESSAGES[status.name] || status.description || `Your order is now: ${status.label}.`)),
-          status.nextSteps ? paragraph(multiline(status.nextSteps)) : '',
-          notes ? paragraph(`<strong>Note from the recycler:</strong> ${multiline(notes)}`) : '',
+          paragraph(multiline(status.emailMessage || status.description || `Your order is now: ${status.label}.`)),
+          // The tracking page says to check this email, so the email itself leaves that out
+          status.nextSteps && status.name !== ACTION_REQUIRED ? paragraph(multiline(status.nextSteps)) : '',
+          notes ? paragraph(`<strong>${status.name === ACTION_REQUIRED ? 'What to do' : 'A note for you'}:</strong> ${multiline(notes)}`) : '',
           details([...phoneRows(order), ['Recycler', order.recyclerName], [done ? 'Paid' : 'Price', money(order.amount)]]),
           done ? paragraph('How did it go? Reviews come only from people who sold a phone here, and we check each one before it goes on the site.') : '',
           done ? button('Leave a review', reviewUrl(order)) : '',
@@ -206,4 +244,4 @@ const sendOfferAnswer = (offer, recycler) => {
   return Promise.all([toCustomer, toRecycler]);
 };
 
-module.exports = { sendNewOrderToRecycler, sendOfferAnswer, sendOrderPlaced, sendPhonePosted, sendRevisedOffer, sendStatusUpdate };
+module.exports = { sendNewOrderToRecycler, sendOfferAnswer, sendOrderPlaced, sendPhonePosted, sendPhoneReminder, sendRevisedOffer, sendStatusUpdate };

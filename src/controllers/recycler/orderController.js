@@ -304,7 +304,7 @@ const getOrderStatuses = async (req, res) => {
     const OrderStatus = require('../../models/OrderStatus');
 
     const statuses = await OrderStatus.find({ isActive: true })
-      .select('name label description')
+      .select('name label description emailCustomer')
       .sort({ order: 1 });
 
     res.status(HTTP_STATUS.OK).json({
