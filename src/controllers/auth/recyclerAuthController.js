@@ -583,69 +583,6 @@ const getRecyclerProfile = async (req, res) => {
   }
 };
 
-// @desc    Update recycler profile
-// @route   PUT /api/auth/recycler/profile
-// @access  Private/Recycler
-const updateRecyclerProfile = async (req, res) => {
-  try {
-    const Recycler = require('../../models/Recycler');
-    const { 
-      name, 
-      phone, 
-      companyName, 
-      website, 
-      businessDescription,
-      address,
-      city,
-      postcode,
-      bankDetails,
-    } = req.body;
-
-    const recycler = await Recycler.findById(req.user._id);
-
-    if (!recycler) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Recycler not found',
-      });
-    }
-
-    // Update allowed fields
-    if (name) recycler.name = name;
-    if (phone) recycler.phone = phone;
-    if (companyName) recycler.companyName = companyName;
-    if (website) recycler.website = website;
-    if (businessDescription) recycler.businessDescription = businessDescription;
-    if (address) recycler.address = address;
-    if (city) recycler.city = city;
-    if (postcode) recycler.postcode = postcode;
-    if (bankDetails) recycler.bankDetails = bankDetails;
-
-    await recycler.save();
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Profile updated successfully',
-      data: {
-        id: recycler._id,
-        name: recycler.name,
-        email: recycler.email,
-        phone: recycler.phone,
-        companyName: recycler.companyName,
-        website: recycler.website,
-        status: recycler.status,
-      },
-    });
-  } catch (error) {
-    console.error('Update Recycler Profile Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to update profile',
-      error: error.message,
-    });
-  }
-};
-
 // @desc    Get recycler statistics
 // @route   GET /api/auth/recycler/stats
 // @access  Private/Recycler
@@ -739,6 +676,5 @@ module.exports = {
   forgotPassword,
   resetPassword,
   getRecyclerProfile,
-  updateRecyclerProfile,
   getRecyclerStats,
 };

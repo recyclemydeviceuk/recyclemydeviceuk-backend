@@ -186,7 +186,7 @@ const approveApplication = async (req, res) => {
               <li>Click the button above to access the recycler portal</li>
               <li>Enter your email address (${application.email})</li>
               <li>You'll receive an OTP code via email</li>
-              <li>Complete your profile and add banking details</li>
+              <li>Email us your logo, company details, pay period and terms, and we'll add them for you</li>
               <li>Start receiving device recycling orders</li>
             </ul>
 

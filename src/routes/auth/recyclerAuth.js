@@ -9,7 +9,6 @@ const {
   forgotPassword,
   resetPassword,
   getRecyclerProfile,
-  updateRecyclerProfile,
   getRecyclerStats,
 } = require('../../controllers/auth/recyclerAuthController');
 const { validateRecyclerSession, requireRecycler } = require('../../middlewares/sessionMiddleware');
@@ -31,7 +30,6 @@ router.post('/reset-password', resetPassword);
 router.post('/logout', validateRecyclerSession, requireRecycler, logoutRecycler);
 router.put('/change-password', validateRecyclerSession, requireRecycler, changeRecyclerPassword);
 router.get('/profile', validateRecyclerSession, requireRecycler, getRecyclerProfile);
-router.put('/profile', validateRecyclerSession, requireRecycler, updateRecyclerProfile);
 router.get('/stats', validateRecyclerSession, requireRecycler, getRecyclerStats);
 
 module.exports = router;

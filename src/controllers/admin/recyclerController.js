@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const Recycler = require('../../models/Recycler');
 const { recyclerScores } = require('../../services/reviewScores');
+const { recyclerDetails } = require('../../config/recyclerDetails');
 const { RequestError, route } = require('../../utils/respond');
 
 // @desc    Get all recyclers
@@ -87,7 +88,7 @@ const getRecyclerById = async (req, res) => {
     res.status(HTTP_STATUS.OK).json({
       success: true,
       data: {
-        ...recycler.toObject(),
+        ...recycler.toJSON(),
         stats: {
           totalOrders: ordersCount,
           completedOrders,
@@ -175,7 +176,7 @@ const approveRecycler = async (req, res) => {
             <h3 style="color: #1a1d1f;">What's Next?</h3>
             <ul style="line-height: 1.8;">
               <li>Login to your recycler portal using the credentials above</li>
-              <li>Complete your profile and add banking details</li>
+              <li>Email us your logo, company details, pay period and terms, and we'll add them for you</li>
               <li>Start receiving device recycling orders</li>
               <li>Track your earnings and performance</li>
             </ul>
@@ -461,40 +462,21 @@ const activateRecycler = async (req, res) => {
   }
 };
 
-// @desc    Update recycler details
-// @route   PUT /api/admin/recyclers/:id
+// @desc    Change what a recycler's profile says. Recyclers can't: they email us and an admin does it here.
+// @route   PUT /api/admin/recyclers/:id   any of the fields in config/recyclerDetails.js
 // @access  Private/Admin
-const updateRecycler = async (req, res) => {
-  try {
-    const Recycler = require('../../models/Recycler');
+const updateRecycler = route(async (req) => {
+  const recycler = await Recycler.findById(req.params.id);
+  if (!recycler) throw new RequestError('We can’t find that recycler', HTTP_STATUS.NOT_FOUND);
 
-    const recycler = await Recycler.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
-
-    if (!recycler) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Recycler not found',
-      });
-    }
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Recycler updated successfully',
-      data: recycler,
-    });
-  } catch (error) {
-    console.error('Update Recycler Error:', error);
-    res.status(HTTP_STATUS.BAD_REQUEST).json({
-      success: false,
-      message: 'Failed to update recycler',
-      error: error.message,
-    });
+  const changes = recyclerDetails(req.body);
+  if (changes.email && changes.email !== recycler.email && (await Recycler.exists({ email: changes.email }))) {
+    throw new RequestError('Another recycler already signs in with that email');
   }
-};
+  recycler.set(changes);
+  await recycler.save();
+  return { data: recycler };
+}, 'Failed to save the recycler');
 
 // @desc    Save or remove a recycler's score from a public review site
 // @route   PUT /api/admin/recyclers/:id/rating   { source, average, count, url }, or nothing to remove it

@@ -5,10 +5,8 @@ const {
   getProfile,
   updateProfile,
   changePassword,
-  updateBankDetails,
   getRecyclerStats,
   getActivityLog,
-  updateBusinessHours,
 } = require('../../controllers/recycler/profileController');
 const { validateRecyclerSession, requireRecycler } = require('../../middlewares/sessionMiddleware');
 
@@ -19,8 +17,6 @@ router.use(validateRecyclerSession, requireRecycler);
 router.get('/', getProfile);
 router.put('/', updateProfile);
 router.put('/password', changePassword);
-router.put('/bank-details', updateBankDetails);
-router.put('/business-hours', updateBusinessHours);
 router.get('/stats', getRecyclerStats);
 router.get('/activity-log', getActivityLog);
 

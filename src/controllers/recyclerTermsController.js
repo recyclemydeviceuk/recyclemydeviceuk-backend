@@ -1,5 +1,5 @@
 // A recycler's promises to customers (how fast it pays, how long a price is held, the return fee, postage) and its
-// own terms and conditions. Recyclers write them, customers read them before ordering, admins can see them.
+// own terms and conditions. An admin saves them when the recycler asks, and customers read them before ordering.
 const mongoose = require('mongoose');
 const Recycler = require('../models/Recycler');
 const RecyclerTerms = require('../models/RecyclerTerms');
@@ -30,40 +30,46 @@ const offerAndTerms = async (recyclerId, version) => {
   return recycler && { recycler, offer: publicOffer(recycler.offer), terms: termsView(terms), conditions };
 };
 
-// @desc    The signed-in recycler's offer and terms
+/** Everything the panels show about one recycler's offer and terms, with the versions there have been. */
+const sendTerms = async (res, recyclerId) => {
+  const found = await offerAndTerms(recyclerId);
+  if (!found) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
+  const versions = await RecyclerTerms.find({ recyclerId }).select('version createdAt').sort({ version: -1 }).limit(20).lean();
+  ok(res, {
+    offer: found.recycler.offer || {},
+    terms: found.terms,
+    conditions: found.conditions,
+    history: versions.map(({ version, createdAt }) => ({ version, publishedAt: createdAt })),
+  });
+};
+
+// @desc    The signed-in recycler's offer and terms, to read. An admin changes them.
 // @route   GET /api/recycler/terms
 const getOwnTerms = async (req, res) => {
   try {
-    const found = await offerAndTerms(req.user.id);
-    if (!found) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
-    const versions = await RecyclerTerms.find({ recyclerId: req.user.id }).select('version createdAt').sort({ version: -1 }).limit(20).lean();
-    ok(res, {
-      offer: found.recycler.offer || {},
-      terms: found.terms,
-      conditions: found.conditions,
-      history: versions.map(({ version, createdAt }) => ({ version, publishedAt: createdAt })),
-    });
+    await sendTerms(res, req.user.id);
   } catch (error) {
     failed(res, error, 'Failed to load your terms');
   }
 };
 
 // @desc    Save what the recycler promises next to every offer
-// @route   PUT /api/recycler/terms/offer
+// @route   PUT /api/admin/recyclers/:id/offer
 const updateOffer = async (req, res) => {
   try {
+    if (!mongoose.isValidObjectId(req.params.id)) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
     const { payPeriod, priceHeldDays, returnFee, postageLabel, postagePack } = req.body;
-    if (!PAY_PERIODS[payPeriod]) return bad(res, 'Choose how soon you pay customers');
-    if (!PRICE_HELD_DAYS.includes(Number(priceHeldDays))) return bad(res, 'Choose how long you hold your price');
+    if (!PAY_PERIODS[payPeriod]) return bad(res, 'Choose how soon the recycler pays customers');
+    if (!PRICE_HELD_DAYS.includes(Number(priceHeldDays))) return bad(res, 'Choose how long the price is held');
     const fee = Number(returnFee);
     if (!Number.isFinite(fee) || fee < 0 || fee > 100) return bad(res, 'The return fee must be between £0 and £100');
-    if (!postageLabel && !postagePack) return bad(res, 'Offer customers at least one way to post their phone');
+    if (!postageLabel && !postagePack) return bad(res, 'Choose at least one way for customers to post their phone');
     const conditions = conditionTexts(req.body.conditions);
     const long = CONDITION_KEYS.find((key) => (conditions[key] || '').length > MAX_CONDITION_TEXT || wordCount(conditions[key]) > MAX_WORDS);
     if (long) return bad(res, `Keep what ${long[0].toUpperCase()}${long.slice(1)} means to ${MAX_WORDS} words or fewer`);
 
     const recycler = await Recycler.findByIdAndUpdate(
-      req.user.id,
+      req.params.id,
       {
         offer: {
           payPeriod,
@@ -79,14 +85,18 @@ const updateOffer = async (req, res) => {
     if (!recycler) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
     ok(res, recycler.offer);
   } catch (error) {
-    failed(res, error, 'Failed to save your offer details');
+    failed(res, error, 'Failed to save the offer details');
   }
 };
 
 // @desc    Publish a new version of the recycler's terms
-// @route   PUT /api/recycler/terms
+// @route   PUT /api/admin/recyclers/:id/terms
 const publishTerms = async (req, res) => {
   try {
+    const recyclerId = req.params.id;
+    if (!mongoose.isValidObjectId(recyclerId) || !(await Recycler.exists({ _id: recyclerId }))) {
+      return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
+    }
     const input = Array.isArray(req.body.sections) ? req.body.sections : [];
     const sections = input
       .map((section) => ({ heading: String(section?.heading || '').trim(), body: String(section?.body || '').trim() }))
@@ -100,14 +110,14 @@ const publishTerms = async (req, res) => {
     if (sections.some(({ heading }) => heading.length > 120)) return bad(res, 'Keep headings under 120 characters');
     if (sections.some(({ body }) => body.length > 6000)) return bad(res, 'Keep each section under 6,000 characters');
 
-    const latest = await RecyclerTerms.latest(req.user.id);
+    const latest = await RecyclerTerms.latest(recyclerId);
     const same = latest && JSON.stringify(termsView(latest).sections) === JSON.stringify(sections);
     if (same) return ok(res, termsView(latest));
-    const terms = await RecyclerTerms.create({ recyclerId: req.user.id, version: (latest?.version || 0) + 1, sections });
+    const terms = await RecyclerTerms.create({ recyclerId, version: (latest?.version || 0) + 1, sections });
     ok(res, termsView(terms.toObject()));
   } catch (error) {
-    if (error.code === 11000) return bad(res, 'Your terms were saved from somewhere else at the same time. Please try again.', HTTP_STATUS.CONFLICT);
-    failed(res, error, 'Failed to publish your terms');
+    if (error.code === 11000) return bad(res, 'These terms were saved from somewhere else at the same time. Please try again.', HTTP_STATUS.CONFLICT);
+    failed(res, error, 'Failed to publish the terms');
   }
 };
 
@@ -116,9 +126,7 @@ const publishTerms = async (req, res) => {
 const getRecyclerTermsForAdmin = async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.id)) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
-    const found = await offerAndTerms(req.params.id);
-    if (!found) return bad(res, 'Recycler not found', HTTP_STATUS.NOT_FOUND);
-    ok(res, { offer: found.recycler.offer || {}, terms: found.terms, conditions: found.conditions });
+    await sendTerms(res, req.params.id);
   } catch (error) {
     failed(res, error, 'Failed to load the recycler’s terms');
   }

@@ -1,13 +1,15 @@
 // Recycler profile
 const bcrypt = require('bcryptjs');
 const { HTTP_STATUS } = require('../../config/constants');
+const { ASK_US } = require('../../config/recyclerDetails');
+const Recycler = require('../../models/Recycler');
+const { RequestError, route } = require('../../utils/respond');
 
 // @desc    Get recycler profile
 // @route   GET /api/recycler/profile
 // @access  Private/Recycler
 const getProfile = async (req, res) => {
   try {
-    const Recycler = require('../../models/Recycler');
 
     // JWT token uses 'id' field, not '_id'
     const recyclerId = req.user.id || req.user._id;
@@ -34,74 +36,25 @@ const getProfile = async (req, res) => {
   }
 };
 
-// @desc    Update recycler profile
-// @route   PUT /api/recycler/profile
+// @desc    Start or stop taking new orders. Everything else about a recycler is changed by an admin, so what customers
+//          read has been checked (PUT /api/admin/recyclers/:id)
+// @route   PUT /api/recycler/profile   { isActive }
 // @access  Private/Recycler
-const updateProfile = async (req, res) => {
-  try {
-    const Recycler = require('../../models/Recycler');
-    const { 
-      name, 
-      phone, 
-      companyName, 
-      website, 
-      businessDescription,
-      address,
-      city,
-      postcode,
-      bankDetails,
-      logo,
-      usps,
-      isActive,
-    } = req.body;
+const updateProfile = route(async (req) => {
+  const { isActive, ...others } = req.body;
+  if (Object.keys(others).length > 0) throw new RequestError(ASK_US, HTTP_STATUS.FORBIDDEN);
+  if (typeof isActive !== 'boolean') throw new RequestError('Say whether you’re taking new orders');
 
-    const recyclerId = req.user.id || req.user._id;
-    const recycler = await Recycler.findById(recyclerId);
-
-    if (!recycler) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Recycler not found',
-      });
-    }
-
-    // Update allowed fields
-    if (name !== undefined) recycler.name = name;
-    if (phone !== undefined) recycler.phone = phone;
-    if (companyName !== undefined) recycler.companyName = companyName;
-    if (website !== undefined) recycler.website = website;
-    if (businessDescription !== undefined) recycler.businessDescription = businessDescription;
-    if (address !== undefined) recycler.address = address;
-    if (city !== undefined) recycler.city = city;
-    if (postcode !== undefined) recycler.postcode = postcode;
-    if (bankDetails !== undefined) recycler.bankDetails = bankDetails;
-    if (logo !== undefined) recycler.logo = logo;
-    if (usps !== undefined) recycler.usps = usps;
-    if (isActive !== undefined) recycler.isActive = isActive;
-
-    await recycler.save();
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Profile updated successfully',
-      data: recycler,
-    });
-  } catch (error) {
-    console.error('Update Profile Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to update profile',
-      error: error.message,
-    });
-  }
-};
+  const recycler = await Recycler.findByIdAndUpdate(req.user.id, { isActive }, { new: true });
+  if (!recycler) throw new RequestError('Recycler not found', HTTP_STATUS.NOT_FOUND);
+  return { data: recycler };
+}, 'Failed to save');
 
 // @desc    Change password
 // @route   PUT /api/recycler/profile/password
 // @access  Private/Recycler
 const changePassword = async (req, res) => {
   try {
-    const Recycler = require('../../models/Recycler');
     const { currentPassword, newPassword } = req.body;
 
     if (!currentPassword || !newPassword) {
@@ -154,54 +107,6 @@ const changePassword = async (req, res) => {
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       success: false,
       message: 'Failed to change password',
-      error: error.message,
-    });
-  }
-};
-
-// @desc    Update bank details
-// @route   PUT /api/recycler/profile/bank-details
-// @access  Private/Recycler
-const updateBankDetails = async (req, res) => {
-  try {
-    const Recycler = require('../../models/Recycler');
-    const { accountName, accountNumber, sortCode, bankName } = req.body;
-
-    if (!accountName || !accountNumber || !sortCode) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        success: false,
-        message: 'Account name, account number, and sort code are required',
-      });
-    }
-
-    const recyclerId = req.user.id || req.user._id;
-    const recycler = await Recycler.findById(recyclerId);
-
-    if (!recycler) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Recycler not found',
-      });
-    }
-
-    recycler.bankDetails = {
-      accountName,
-      accountNumber,
-      sortCode,
-      bankName: bankName || '',
-    };
-
-    await recycler.save();
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Bank details updated successfully',
-    });
-  } catch (error) {
-    console.error('Update Bank Details Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to update bank details',
       error: error.message,
     });
   }
@@ -324,55 +229,10 @@ const getActivityLog = async (req, res) => {
   }
 };
 
-// @desc    Update business hours
-// @route   PUT /api/recycler/profile/business-hours
-// @access  Private/Recycler
-const updateBusinessHours = async (req, res) => {
-  try {
-    const Recycler = require('../../models/Recycler');
-    const { businessHours } = req.body;
-
-    if (!businessHours) {
-      return res.status(HTTP_STATUS.BAD_REQUEST).json({
-        success: false,
-        message: 'Business hours are required',
-      });
-    }
-
-    const recyclerId = req.user.id || req.user._id;
-    const recycler = await Recycler.findById(recyclerId);
-
-    if (!recycler) {
-      return res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        message: 'Recycler not found',
-      });
-    }
-
-    recycler.businessHours = businessHours;
-    await recycler.save();
-
-    res.status(HTTP_STATUS.OK).json({
-      success: true,
-      message: 'Business hours updated successfully',
-      data: recycler.businessHours,
-    });
-  } catch (error) {
-    console.error('Update Business Hours Error:', error);
-    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
-      success: false,
-      message: 'Failed to update business hours',
-      error: error.message,
-    });
-  }
-};
-
 module.exports = {
   getProfile,
   updateProfile,
   changePassword,
-  updateBankDetails,
   getRecyclerStats,
   getActivityLog,
-  updateBusinessHours,
 };

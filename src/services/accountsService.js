@@ -39,7 +39,7 @@ const countBy = (dateField, match, extra = {}) =>
 const monthlyAccounts = async ({ recyclerId } = {}) => {
   const match = recyclerId ? { recyclerId } : {};
   const [placed, received, completed, settings, recyclers] = await Promise.all([
-    countBy('createdAt', match, { saidSent: { $sum: { $cond: [{ $eq: ['$customerSent.answer', 'yes'] }, 1, 0] } } }),
+    countBy('createdAt', match),
     countBy('receivedAt', match),
     countBy('completedAt', match, { paidOut: { $sum: '$amount' } }),
     Settings.current(),
@@ -58,7 +58,6 @@ const monthlyAccounts = async ({ recyclerId } = {}) => {
         name: names.get(id)?.companyName || 'Removed recycler',
         logo: names.get(id)?.logo || '',
         ordersReceived: 0,
-        customersSent: 0,
         phonesReceived: 0,
         completed: 0,
         paidOut: 0,
@@ -66,11 +65,11 @@ const monthlyAccounts = async ({ recyclerId } = {}) => {
     }
     return lines.get(id);
   };
-  placed.forEach((row) => Object.assign(line(row._id), { ordersReceived: row.count, customersSent: row.saidSent }));
+  placed.forEach((row) => Object.assign(line(row._id), { ordersReceived: row.count }));
   received.forEach((row) => Object.assign(line(row._id), { phonesReceived: row.count }));
   completed.forEach((row) => Object.assign(line(row._id), { completed: row.count, paidOut: row.paidOut }));
 
-  const columns = ['ordersReceived', 'customersSent', 'phonesReceived', 'completed', 'paidOut', 'fees'];
+  const columns = ['ordersReceived', 'phonesReceived', 'completed', 'paidOut', 'fees'];
   return [...months]
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([month, lines]) => {
@@ -117,7 +116,6 @@ const monthOrders = async (month, { recyclerId } = {}) => {
       condition: order.deviceCondition,
       status: order.status,
       amount: order.amount,
-      customerSent: order.customerSent?.answer || '',
       placedAt: order.createdAt,
       receivedAt: order.receivedAt || null,
       completedAt: order.completedAt || null,
